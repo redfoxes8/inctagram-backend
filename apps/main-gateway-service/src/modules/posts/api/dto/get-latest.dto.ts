@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { LikeReadDto } from './post-likes.dto';
 
 export class GetLatestPostsQueryDto {
   @ApiPropertyOptional({
@@ -18,6 +19,8 @@ export class GetLatestPostsQueryDto {
   limit?: number;
 }
 
+export type GetLatestPostsInput = GetLatestPostsQueryDto & { viewerId?: string };
+
 export class FileDataViewType {
   id: string;
   fileId: string;
@@ -25,7 +28,7 @@ export class FileDataViewType {
   order: number;
 }
 
-export class PostViewType {
+export class PostViewType extends LikeReadDto {
   @ApiProperty({
     description: 'Post identifier',
     example: '5f7b9c8e-1d1d-4d1d-9d1d-5f7b9c8e1d1d',

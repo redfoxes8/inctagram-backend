@@ -110,6 +110,30 @@ export class IsolatedAdminDatabase {
     return client as PrismaService;
   }
 
+  createDatabase(name: string): string {
+    if (!this.running || !/^[a-z][a-z_]+$/.test(name)) {
+      throw new Error('A running disposable PostgreSQL and a fixture database name are required');
+    }
+    execFileSync(
+      'docker',
+      [
+        'exec',
+        this.container,
+        'psql',
+        '-U',
+        'postgres',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-c',
+        `CREATE DATABASE ${name}`,
+      ],
+      { stdio: 'pipe' },
+    );
+    const url = new URL(this.connectionString);
+    url.pathname = `/${name}`;
+    return url.toString();
+  }
+
   sql(statement: string): void {
     execFileSync(
       'docker',

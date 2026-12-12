@@ -17,6 +17,7 @@ type ExportRow = {
   username: string | null;
   profileExists: boolean;
   isDeleted: boolean;
+  isBanned: boolean | null;
 };
 @Injectable()
 export class PaymentProfileExportQueryRepository extends IPaymentProfileExportQueryRepository {
@@ -37,7 +38,8 @@ export class PaymentProfileExportQueryRepository extends IPaymentProfileExportQu
       LEFT JOIN LATERAL (
         SELECT u."id" AS "userId", u."paymentProfileVersion"::text AS "sourceVersion",
           CASE WHEN u."deletedAt" IS NULL THEN p."username" ELSE NULL END AS username,
-          (p."userId" IS NOT NULL) AS "profileExists", (u."deletedAt" IS NOT NULL) AS "isDeleted"
+          (p."userId" IS NOT NULL) AS "profileExists", (u."deletedAt" IS NOT NULL) AS "isDeleted",
+          CASE WHEN ${request.includeModeration === true} THEN u."isBanned" END AS "isBanned"
         FROM "User" u LEFT JOIN "Profile" p ON p."userId" = u."id"
         WHERE NOT checked.invalid AND u."id" <= checked.upper
           AND (${request.afterUserId ?? null}::text IS NULL OR u."id" > ${request.afterUserId ?? null})
@@ -58,6 +60,7 @@ export class PaymentProfileExportQueryRepository extends IPaymentProfileExportQu
       username: row.username,
       profileExists: row.profileExists,
       isDeleted: row.isDeleted,
+      ...(row.isBanned === null ? {} : { isBanned: row.isBanned }),
     }));
     return normalizePaymentProfileExportPage({
       request,

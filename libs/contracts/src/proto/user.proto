@@ -30,6 +30,7 @@ message ExportPaymentUserProfilesRequest {
   optional string after_user_id = 1;
   optional string upper_user_id = 2;
   int32 limit = 3;
+  optional bool include_moderation = 4;
 }
 
 message PaymentUserProfileSnapshot {
@@ -38,6 +39,7 @@ message PaymentUserProfileSnapshot {
   optional string username = 3;
   bool profile_exists = 4;
   bool is_deleted = 5;
+  optional bool is_banned = 6;
 }
 
 message ExportPaymentUserProfilesResponse {

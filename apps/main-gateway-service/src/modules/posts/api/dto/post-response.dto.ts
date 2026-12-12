@@ -14,7 +14,7 @@ export class PostImageResponseDto {
   order: number;
 }
 
-export class PostResponseDto {
+export class PostWriteResponseDto {
   @ApiProperty({ example: 'post-id' })
   id: string;
 
@@ -34,9 +34,17 @@ export class PostResponseDto {
   updatedAt: string;
 }
 
+export class PostResponseDto extends PostWriteResponseDto {
+  @ApiProperty({ example: 3, description: 'Number of visible likes' })
+  likesCount: number;
+
+  @ApiPropertyOptional({ description: 'Whether the authenticated viewer liked this post' })
+  isLiked?: boolean;
+}
+
 export class CreatePostResponseDto {
-  @ApiProperty({ type: PostResponseDto })
-  post: PostResponseDto;
+  @ApiProperty({ type: PostWriteResponseDto })
+  post: PostWriteResponseDto;
 }
 
 export class GetFeedResponseDto {

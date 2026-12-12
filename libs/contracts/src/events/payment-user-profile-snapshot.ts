@@ -4,6 +4,7 @@ export type PaymentUserProfileSnapshot = Readonly<{
   userId: string;
   // Canonical decimal string on the wire; never convert a source revision to Number.
   sourceVersion: string;
+  isBanned?: boolean;
 }> &
   Readonly<
     | { isDeleted: true; profileExists: boolean; username: null }
@@ -32,20 +33,24 @@ export function normalizePaymentUserProfileSnapshot(value: unknown): PaymentUser
     throw new PaymentUserProfileContractError();
   }
   const fields = value as Record<string, unknown>;
-  const keys = ['userId', 'sourceVersion', 'username', 'profileExists', 'isDeleted'];
+  const keys = ['userId', 'sourceVersion', 'username', 'profileExists', 'isDeleted', 'isBanned'];
   if (
-    Object.keys(fields).length !== keys.length ||
     !Object.keys(fields).every((key) => keys.includes(key)) ||
     typeof fields.userId !== 'string' ||
     fields.userId.trim().length === 0 ||
     typeof fields.sourceVersion !== 'string' ||
     typeof fields.profileExists !== 'boolean' ||
-    typeof fields.isDeleted !== 'boolean'
+    typeof fields.isDeleted !== 'boolean' ||
+    (fields.isBanned !== undefined && typeof fields.isBanned !== 'boolean')
   ) {
     throw new PaymentUserProfileContractError();
   }
   parsePaymentProfileVersion(fields.sourceVersion);
-  const identity = { userId: fields.userId, sourceVersion: fields.sourceVersion };
+  const identity = {
+    userId: fields.userId,
+    sourceVersion: fields.sourceVersion,
+    ...(fields.isBanned === undefined ? {} : { isBanned: fields.isBanned }),
+  };
   if (fields.isDeleted) {
     if (fields.username === null) {
       return { ...identity, isDeleted: true, profileExists: fields.profileExists, username: null };

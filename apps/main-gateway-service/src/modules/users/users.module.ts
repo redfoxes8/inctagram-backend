@@ -12,6 +12,7 @@ import { IUsersQueryRepository } from './domain/interfaces/users.query-repositor
 import { PrismaUsersQueryRepository } from './infrastructure/users.query-repository';
 import { CheckUsernameHandler } from './application/queries/check-username.query';
 import { GetMeHandler } from './application/queries/get-me.query';
+import { SearchProfilesHandler } from './application/queries/search-profiles.query';
 import { CqrsModule } from '@nestjs/cqrs';
 import { UsersController } from './api/rest/users.controller';
 import { ProfileController } from './api/rest/profile.controller';
@@ -36,6 +37,11 @@ import { GetUserByIdGrpcHandler } from './application/queries/get-user-by-id-grp
 import { GetNotificationRecipientContextHandler } from './application/queries/get-notification-recipient-context.query';
 import { UserGrpcController } from './api/grpc/user.grpc.controller';
 import { UserStateAuditModule } from './user-state-audit.module';
+import { FollowController } from './api/rest/follow.controller';
+import { SetFollowHandler } from './application/commands/set-follow.command';
+import { GetFollowPageHandler } from './application/queries/get-follow-page.query';
+import { FollowRepository } from './domain/interfaces/follow.repository';
+import { PrismaFollowRepository } from './infrastructure/follow.repository';
 
 const adapters = [
   {
@@ -50,6 +56,9 @@ const handlers = [
   ConfirmAvatarHandler,
   DeleteAvatarHandler,
   CheckUsernameHandler,
+  SearchProfilesHandler,
+  SetFollowHandler,
+  GetFollowPageHandler,
   GetMeHandler,
   CountUsersHandler,
   GetProfileHandler,
@@ -64,6 +73,7 @@ const repositories = [
   { provide: IUsersQueryRepository, useClass: PrismaUsersQueryRepository },
   { provide: IProfileRepository, useClass: ProfileRepository },
   { provide: IProfileQueryRepository, useClass: ProfileQueryRepository },
+  { provide: FollowRepository, useClass: PrismaFollowRepository },
 ];
 
 @Module({
@@ -74,7 +84,7 @@ const repositories = [
     ScheduleModule,
     UserStateAuditModule,
   ],
-  controllers: [UsersController, ProfileController, UserGrpcController],
+  controllers: [UsersController, ProfileController, FollowController, UserGrpcController],
   providers: [
     UpdateProfileUseCase,
     AvatarOutboxRelayCron,
@@ -89,6 +99,7 @@ const repositories = [
     IUsersQueryRepository,
     IProfileRepository,
     IProfileQueryRepository,
+    FollowRepository,
     IPasswordService,
   ],
 })

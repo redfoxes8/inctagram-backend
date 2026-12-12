@@ -1,5 +1,6 @@
 export const POST_PROFILE_EXCHANGE = 'common_exchange';
 export const POST_PROFILE_SOURCE_KEY = 'payment.user-profile.changed.v1';
+export const POST_PROFILE_BAN_HEADER = 'x-post-profile-is-banned';
 export const POST_PROFILE_QUEUE = 'post.superadmin.user-profile.v1';
 export const POST_PROFILE_RETRY_QUEUE = 'post.superadmin.user-profile.v1.retry';
 export const POST_PROFILE_RETRY_KEY = 'post.user-profile.retry.v1';

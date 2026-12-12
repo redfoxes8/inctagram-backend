@@ -39,6 +39,7 @@ export interface ExportPaymentUserProfilesRequest {
   afterUserId?: string | undefined;
   upperUserId?: string | undefined;
   limit: number;
+  includeModeration?: boolean | undefined;
 }
 
 export interface PaymentUserProfileSnapshot {
@@ -47,6 +48,7 @@ export interface PaymentUserProfileSnapshot {
   username?: string | undefined;
   profileExists: boolean;
   isDeleted: boolean;
+  isBanned?: boolean | undefined;
 }
 
 export interface ExportPaymentUserProfilesResponse {

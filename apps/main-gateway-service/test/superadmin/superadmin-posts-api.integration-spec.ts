@@ -58,6 +58,9 @@ import { CreatePostHandler } from '../../../micro-post-service/src/modules/posts
 import { CreatePostCommand } from '../../../micro-post-service/src/modules/posts/application/commands/create-post.command';
 import { PostCommandRepository } from '../../../micro-post-service/src/modules/posts/infrastructure/repositories/post.command-repository';
 import { PostPublishedRelay } from '../../../micro-post-service/src/modules/posts/infrastructure/post-published.relay';
+import { PostLikesService } from '../../../micro-post-service/src/modules/posts/application/services/post-likes.service';
+import { PostLikesRepository } from '../../../micro-post-service/src/modules/posts/domain/interfaces/post-likes.repository';
+import { PrismaPostLikesRepository } from '../../../micro-post-service/src/modules/posts/infrastructure/repositories/post-likes.repository';
 import { FileStatus } from '../../../../libs/contracts/src/generated/file';
 import type { PostServiceClient } from '../../../../libs/contracts/src/generated/post';
 
@@ -259,6 +262,8 @@ describe('D6b actual GraphQL HTTP/WS -> Post gRPC -> isolated Post DB and publis
         SuperadminPostImagesMapper,
         { provide: PostPrismaService, useValue: post },
         { provide: PostConfig, useValue: config },
+        PostLikesService,
+        { provide: PostLikesRepository, useClass: PrismaPostLikesRepository },
         { provide: SuperadminPostsRead, useClass: SuperadminPostsQueryRepository },
         { provide: SuperadminPostFiles, useClass: SuperadminPostFilesAdapter },
         { provide: FileGrpcClient, useValue: new FileGrpcClient(fileClient) },

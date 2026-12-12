@@ -14,6 +14,7 @@ import {
   type GetPostsCountByUserIdResponse,
   type GetPostByIdRequest,
   type GetPostByIdResponse,
+  type Post,
 } from '../../../../../../libs/contracts/src';
 import { GrpcExceptionInterceptor } from '../../../../../../libs/common/src/exceptions/grpc-exception.interceptor';
 import { CreatePostCommand } from '../application/commands/create-post.command';
@@ -29,6 +30,7 @@ import type {
 import { GetLatestPostsQuery } from '../application/queries/get-latest-posts.query';
 import { PostViewType } from '../domain/post.types';
 import { GrpcResponseMapper } from './mappers/grpc-response.mapper';
+import { PostLikesService } from '../application/services/post-likes.service';
 
 @Controller()
 @UseInterceptors(GrpcExceptionInterceptor)
@@ -38,6 +40,7 @@ export class PostsController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    private readonly likes: PostLikesService,
   ) {}
 
   @GrpcMethod('PostService', 'CreatePost')
@@ -104,21 +107,22 @@ export class PostsController {
     const result = await this.queryBus.execute(
       new GetUserPostsQuery(data.ownerId, data.pageSize || 8, data.cursor),
     );
+    const posts: Post[] = result.posts.map((post) => ({
+      id: post.id,
+      ownerId: post.ownerId,
+      description: post.description,
+      images: post.images,
+      createdAt: {
+        seconds: Math.floor(post.createdAt.getTime() / 1000),
+        nanos: (post.createdAt.getTime() % 1000) * 1000000,
+      } as any,
+      updatedAt: {
+        seconds: Math.floor(post.updatedAt.getTime() / 1000),
+        nanos: (post.updatedAt.getTime() % 1000) * 1000000,
+      } as any,
+    }));
     return {
-      posts: result.posts.map((post) => ({
-        id: post.id,
-        ownerId: post.ownerId,
-        description: post.description,
-        images: post.images,
-        createdAt: {
-          seconds: Math.floor(post.createdAt.getTime() / 1000),
-          nanos: (post.createdAt.getTime() % 1000) * 1000000,
-        } as any,
-        updatedAt: {
-          seconds: Math.floor(post.updatedAt.getTime() / 1000),
-          nanos: (post.updatedAt.getTime() % 1000) * 1000000,
-        } as any,
-      })),
+      posts: await this.likes.enrich({ kind: 'post', items: posts, viewerId: data.viewerId }),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
     };
@@ -148,7 +152,10 @@ export class PostsController {
     const result: PostViewType[] | null = await this.queryBus.execute(
       new GetLatestPostsQuery(data),
     );
-    return GrpcResponseMapper.getLatestPostsResponse(result);
+    const { posts } = GrpcResponseMapper.getLatestPostsResponse(result);
+    return {
+      posts: await this.likes.enrich({ kind: 'post', items: posts, viewerId: data.viewerId }),
+    };
   }
 
   @GrpcMethod('PostService', 'GetPostsCountByUserId')
@@ -164,21 +171,26 @@ export class PostsController {
   async getPostById(data: GetPostByIdRequest): Promise<GetPostByIdResponse> {
     this.logger.log(`[Post MS] gRPC GetPostById received for post: ${data.postId}`);
     const post = await this.queryBus.execute(new GetPostByIdQuery(data.postId));
-    return {
-      post: {
-        id: post.id,
-        ownerId: post.ownerId,
-        description: post.description,
-        images: post.images,
-        createdAt: {
-          seconds: Math.floor(post.createdAt.getTime() / 1000),
-          nanos: (post.createdAt.getTime() % 1000) * 1000000,
-        } as any,
-        updatedAt: {
-          seconds: Math.floor(post.updatedAt.getTime() / 1000),
-          nanos: (post.updatedAt.getTime() % 1000) * 1000000,
-        } as any,
-      },
-    };
+    const [view] = await this.likes.enrich({
+      kind: 'post',
+      viewerId: data.viewerId,
+      items: [
+        {
+          id: post.id,
+          ownerId: post.ownerId,
+          description: post.description,
+          images: post.images,
+          createdAt: {
+            seconds: Math.floor(post.createdAt.getTime() / 1000),
+            nanos: (post.createdAt.getTime() % 1000) * 1000000,
+          } as any,
+          updatedAt: {
+            seconds: Math.floor(post.updatedAt.getTime() / 1000),
+            nanos: (post.updatedAt.getTime() % 1000) * 1000000,
+          } as any,
+        },
+      ],
+    });
+    return { post: view };
   }
 }

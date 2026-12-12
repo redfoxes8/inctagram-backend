@@ -62,6 +62,7 @@ export class PrismaUserModerationRepository extends UserModerationRepository {
         updatedAt: input.occurredAt,
       },
     });
+    await writePaymentUserProfileSnapshot(input);
   }
 
   async clearBanAndReason(input: {
@@ -78,6 +79,7 @@ export class PrismaUserModerationRepository extends UserModerationRepository {
         updatedAt: input.occurredAt,
       },
     });
+    await writePaymentUserProfileSnapshot(input);
   }
 
   async setBanned(input: {
@@ -90,6 +92,7 @@ export class PrismaUserModerationRepository extends UserModerationRepository {
       where: { id: input.userId },
       data: { isBanned: input.isBanned, updatedAt: input.occurredAt },
     });
+    await writePaymentUserProfileSnapshot(input);
   }
 
   async revokeSessionsAndEnqueue(input: {

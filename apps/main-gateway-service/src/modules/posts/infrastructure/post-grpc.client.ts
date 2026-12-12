@@ -10,6 +10,15 @@ import {
   type Observable,
 } from 'rxjs';
 import type {
+  CreatePostCommentRequest,
+  GetFollowingFeedRequest,
+  GetFollowingFeedResponse,
+  ListPostCommentsRequest,
+  ListPostCommentsResponse,
+  PostComment,
+  SetCommentLikeRequest,
+  SetLikeResponse,
+  SetPostLikeRequest,
   GetSuperadminUserPhotosRequest,
   GetSuperadminUserPhotosResponse,
   GetSuperadminPostsPageRequest,
@@ -47,6 +56,40 @@ export class PostGrpcClient implements OnModuleInit {
 
   onModuleInit(): void {
     this.postService = this.client.getService<PostServiceClient>(POST_SERVICE_NAME);
+  }
+
+  getFollowingFeed(request: GetFollowingFeedRequest): Promise<GetFollowingFeedResponse> {
+    return this.interactionRequest(this.postService.getFollowingFeed(request));
+  }
+
+  createPostComment(request: CreatePostCommentRequest): Promise<PostComment> {
+    return this.interactionRequest(this.postService.createPostComment(request));
+  }
+
+  listPostComments(request: ListPostCommentsRequest): Promise<ListPostCommentsResponse> {
+    return this.interactionRequest(this.postService.listPostComments(request));
+  }
+
+  setPostLike(request: SetPostLikeRequest): Promise<SetLikeResponse> {
+    return this.interactionRequest(this.postService.setPostLike(request));
+  }
+
+  setCommentLike(request: SetCommentLikeRequest): Promise<SetLikeResponse> {
+    return this.interactionRequest(this.postService.setCommentLike(request));
+  }
+
+  private async interactionRequest<Response>(source: Observable<Response>): Promise<Response> {
+    try {
+      return await firstValueFrom(source.pipe(timeout({ first: 5000 })));
+    } catch (error: unknown) {
+      if (error instanceof TimeoutError) {
+        throw new DomainException({
+          code: DomainExceptionCode.ServiceUnavailable,
+          message: 'Posts service unavailable',
+        });
+      }
+      throw GrpcErrorMapper.toDomainException(error);
+    }
   }
 
   getSuperadminUserPhotos(input: {

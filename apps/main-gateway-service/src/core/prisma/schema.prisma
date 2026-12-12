@@ -38,8 +38,22 @@ model User {
   passwordRecovery  PasswordRecovery?
   oauthAccounts     OAuthAccount[]
   profile           Profile?
+  followers         Follow[]           @relation("FollowTarget")
+  following         Follow[]           @relation("FollowActor")
 
   @@index([email])
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("FollowActor", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("FollowTarget", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followerId, createdAt(sort: Desc), followingId(sort: Desc)], map: "Follow_following_page_idx")
+  @@index([followingId, createdAt(sort: Desc), followerId(sort: Desc)], map: "Follow_followers_page_idx")
 }
 
 // Dedicated profile sync obligation; no FK to User and no startup worker in P1a.

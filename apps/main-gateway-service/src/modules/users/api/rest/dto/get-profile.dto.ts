@@ -58,16 +58,21 @@ export class GetProfileResponseDto {
   avatarUrl: string | null;
 
   @ApiProperty({
-    description: 'Number of followers (Follow MS is not implemented yet)',
+    description: 'Number of followers whose accounts are not deleted',
     example: 0,
   })
   followersCount: number;
 
   @ApiProperty({
-    description: 'Number of accounts followed (Follow MS is not implemented yet)',
+    description: 'Number of followed accounts that are not deleted',
     example: 0,
   })
   followingCount: number;
+
+  @ApiPropertyOptional({
+    description: 'Whether the authenticated viewer follows this user. Omitted for guests.',
+  })
+  isFollowing?: boolean;
 
   @ApiProperty({
     description: 'Number of posts',

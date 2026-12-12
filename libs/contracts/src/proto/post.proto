@@ -18,6 +18,9 @@ message Post {
   repeated PostImage images = 4; 
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp updated_at = 6;
+  optional int32 likes_count = 7;
+  optional bool is_liked = 8;
+  optional int32 comments_count = 9;
 }
 
 message CreatePostRequest {
@@ -53,6 +56,7 @@ message GetPostsByUserIdRequest {
   string owner_id = 1;
   optional string cursor = 2;
   int32 page_size = 3;
+  optional string viewer_id = 4;
 }
 
 message GetPostsByUserIdResponse {
@@ -61,8 +65,22 @@ message GetPostsByUserIdResponse {
   bool has_more = 3;
 }
 
+message GetFollowingFeedRequest {
+  string viewer_id = 1;
+  repeated string author_ids = 2;
+  optional string cursor = 3;
+  optional int32 page_size = 4;
+}
+
+message GetFollowingFeedResponse {
+  repeated Post posts = 1;
+  optional string next_cursor = 2;
+  bool has_more = 3;
+}
+
 message GetLatestPostsRequest {
   int32 limit = 1;
+  optional string viewer_id = 2;
 }
 
 message GetLatestPostsResponse {
@@ -87,13 +105,69 @@ message GetPostsCountByUserIdResponse {
 
 message GetPostByIdRequest {
   string post_id = 1;
+  optional string viewer_id = 2;
 }
 
 message GetPostByIdResponse {
   Post post = 1;
 }
 
+message PostComment {
+  string id = 1;
+  string post_id = 2;
+  string author_id = 3;
+  optional string parent_comment_id = 4;
+  string text = 5;
+  string created_at = 6;
+  optional string author_username = 7;
+  optional int32 likes_count = 8;
+  optional bool is_liked = 9;
+}
+
+message CreatePostCommentRequest {
+  string post_id = 1;
+  string author_id = 2;
+  string text = 3;
+  optional string parent_comment_id = 4;
+}
+
+message ListPostCommentsRequest {
+  string post_id = 1;
+  string viewer_id = 2;
+  optional string cursor = 3;
+  optional int32 page_size = 4;
+}
+
+message ListPostCommentsResponse {
+  repeated PostComment items = 1;
+  int32 comments_count = 2;
+  optional string next_cursor = 3;
+}
+
+message SetPostLikeRequest {
+  string post_id = 1;
+  string user_id = 2;
+  bool is_liked = 3;
+}
+
+message SetCommentLikeRequest {
+  string post_id = 1;
+  string comment_id = 2;
+  string user_id = 3;
+  bool is_liked = 4;
+}
+
+message SetLikeResponse {
+  int32 likes_count = 1;
+  bool is_liked = 2;
+}
+
 service PostService {
+  rpc GetFollowingFeed(GetFollowingFeedRequest) returns (GetFollowingFeedResponse);
+  rpc SetPostLike(SetPostLikeRequest) returns (SetLikeResponse);
+  rpc SetCommentLike(SetCommentLikeRequest) returns (SetLikeResponse);
+  rpc CreatePostComment(CreatePostCommentRequest) returns (PostComment);
+  rpc ListPostComments(ListPostCommentsRequest) returns (ListPostCommentsResponse);
   rpc GetSuperadminUserPhotos(GetSuperadminUserPhotosRequest) returns (GetSuperadminUserPhotosResponse);
   rpc GetSuperadminPostsPage(GetSuperadminPostsPageRequest) returns (GetSuperadminPostsPageResponse);
   rpc GetSuperadminPostPublishedView(GetSuperadminPostPublishedViewRequest) returns (GetSuperadminPostPublishedViewResponse);
