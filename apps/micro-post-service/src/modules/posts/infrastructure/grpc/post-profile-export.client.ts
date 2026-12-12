@@ -48,7 +48,9 @@ export class PostProfileExportClient extends PostProfileExport implements OnModu
       validatePaymentProfileExportRequest(request);
       // RxJS timeout unsubscribes/cancels the unary call; it is not a propagated gRPC deadline.
       const response = await firstValueFrom(
-        this.service.exportPaymentUserProfiles(request).pipe(timeout({ first: 5000 })),
+        this.service
+          .exportPaymentUserProfiles({ ...request, includeModeration: true })
+          .pipe(timeout({ first: 5000 })),
       );
       const page = normalizePaymentProfileExportPage({
         request,

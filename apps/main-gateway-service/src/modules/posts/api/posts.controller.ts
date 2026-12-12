@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Patch,
   HttpCode,
   HttpStatus,
@@ -28,6 +29,7 @@ import {
 
 import { ApiDomainError } from '../../../../../../libs/common/src';
 import { JwtGuard } from '../../../common/guards/jwt-auth.guard';
+import { OptionalJwtGuard } from '../../../common/guards/optional-jwt-auth.guard';
 import { CurrentUserId } from '../../auth/api/decorators/current-user-id.decorator';
 import { CreatePostDto } from './dto/create-post.dto';
 import { GetFeedQueryDto } from './dto/get-feed-query.dto';
@@ -44,6 +46,8 @@ import { DeletePostCommand } from '../application/commands/delete-post.command';
 import { UpdatePostCommand } from '../application/commands/update-post.command';
 import { GeneratePostImageUploadUrlCommand } from '../application/commands/generate-post-image-upload-url.command';
 import { GetFeedQuery } from '../application/queries/get-feed.query';
+import { GetFollowingFeedQuery } from '../application/queries/get-following-feed.query';
+import { FollowingFeedQueryDto, FollowingFeedResponseDto } from './dto/following-feed.dto';
 import { GetLatestPostsQueryDto, PostViewType } from './dto/get-latest.dto';
 import { GetLatestPostsQuery } from '../application/queries/get-latest-posts.query';
 import { GetPostByIdQuery } from '../application/queries/get-post-by-id.query';
@@ -126,6 +130,28 @@ export class PostsController {
     return this.queryBus.execute(new GetFeedQuery({ query, ownerId: req.user.userId }));
   }
 
+  @Get('following-feed')
+  @UseGuards(JwtGuard)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Get posts by accounts followed by the viewer',
+    description:
+      'Orders posts from newest to oldest across all followed authors. Use the returned cursor for the next page. Follow and unfollow use the existing user routes.',
+  })
+  @ApiOkResponse({ type: FollowingFeedResponseDto })
+  @ApiDomainError(400, 'Invalid page size or cursor', 'Invalid following feed request')
+  @ApiDomainError(401, 'Unauthorized', 'Unauthorized')
+  @ApiDomainError(503, 'Post service or moderation unavailable', 'Service unavailable')
+  async getFollowingFeed(
+    @Query() query: FollowingFeedQueryDto,
+    @CurrentUserId() viewerId: string,
+  ): Promise<FollowingFeedResponseDto> {
+    return this.queryBus.execute(
+      new GetFollowingFeedQuery({ viewerId, pageSize: query.pageSize, cursor: query.cursor }),
+    );
+  }
+
   @Delete(':postId')
   @UseGuards(JwtGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -153,9 +179,13 @@ export class PostsController {
   }
 
   @Get('latest')
+  @UseGuards(OptionalJwtGuard)
+  @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
     summary: 'Get latest posts',
-    description: 'Returns latest posts through Post-MS.',
+    description:
+      'Returns latest posts with visible like counts. A valid bearer token also adds isLiked.',
+    security: [{}, { bearer: [] }],
   })
   @ApiOkResponse({
     description: 'Return posts with images urls succsessfully',
@@ -163,9 +193,13 @@ export class PostsController {
     isArray: true,
   })
   @ApiDomainError(503, 'Post service unavailable', 'Service unavailable')
-  async getLatestPosts(@Query() query: GetLatestPostsQueryDto): Promise<PostViewType[]> {
+  @ApiDomainError(401, 'Invalid bearer credentials if supplied', 'Unauthorized')
+  async getLatestPosts(
+    @Query() query: GetLatestPostsQueryDto,
+    @Request() request: Partial<Pick<IAuthRequestInfo, 'user'>>,
+  ): Promise<PostViewType[]> {
     const result: PostViewType[] | null = await this.queryBus.execute(
-      new GetLatestPostsQuery(query),
+      new GetLatestPostsQuery({ ...query, viewerId: request.user?.userId }),
     );
     if (!result) {
       return [];
@@ -198,10 +232,14 @@ export class PostsController {
   }
 
   @Get(':postId')
+  @UseGuards(OptionalJwtGuard)
+  @Header('Cache-Control', 'private, no-store')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Get post by ID',
-    description: 'Retrieves a single post by its identifier.',
+    description:
+      'Returns a post with its visible like count. A valid bearer token also adds isLiked.',
+    security: [{}, { bearer: [] }],
   })
   @ApiParam({
     name: 'postId',
@@ -214,8 +252,12 @@ export class PostsController {
   })
   @ApiDomainError(404, 'Post not found', 'Not Found')
   @ApiDomainError(503, 'Post service unavailable', 'Service unavailable')
-  async getPostById(@Param('postId') postId: string): Promise<PostResponseDto> {
+  @ApiDomainError(401, 'Invalid bearer credentials if supplied', 'Unauthorized')
+  async getPostById(
+    @Param('postId') postId: string,
+    @Request() request: Partial<Pick<IAuthRequestInfo, 'user'>>,
+  ): Promise<PostResponseDto> {
     logger.debug(`Incoming request: postId=${postId}`);
-    return this.queryBus.execute(new GetPostByIdQuery(postId));
+    return this.queryBus.execute(new GetPostByIdQuery({ postId, viewerId: request.user?.userId }));
   }
 }

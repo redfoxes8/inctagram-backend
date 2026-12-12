@@ -148,6 +148,7 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
   it('exports multiple real pages with v0, exact large versions, tombstone and TEXT IDs', async () => {
     await source(3);
     await gateway.profile.create({ data: { userId: 'source-0000', username: 'real_export_name' } });
+    await gateway.user.update({ where: { id: 'source-0000' }, data: { isBanned: true } });
     await gateway.user.update({
       where: { id: 'source-0001' },
       data: { deletedAt: new Date(), paymentProfileVersion: 9007199254740993n },
@@ -167,6 +168,7 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
         username: 'real_export_name',
         profileExists: true,
         isDeleted: false,
+        isBanned: true,
       },
       {
         userId: 'source-0001',
@@ -174,6 +176,7 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
         username: null,
         profileExists: false,
         isDeleted: true,
+        isBanned: false,
       },
     ]);
     expect(

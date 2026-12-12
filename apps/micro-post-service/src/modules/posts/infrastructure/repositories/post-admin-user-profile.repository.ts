@@ -18,6 +18,7 @@ type StoredPostProfile = {
   username: string | null;
   profileExists: boolean;
   isDeleted: boolean;
+  isBanned: boolean | null;
 };
 
 export class PostAdminUserProfileRepository extends PostAdminUserProfiles {
@@ -45,8 +46,8 @@ export class PostAdminUserProfileRepository extends PostAdminUserProfiles {
     // Concurrent first inserts serialize on the PK. The losing insert then locks the committed row.
     const inserted = await this.transaction.$executeRaw`
       INSERT INTO "post_admin_user_profile"
-        ("user_id", "source_version", "username", "profile_exists", "is_deleted")
-      VALUES (${snapshot.userId}, ${incomingVersion}, ${snapshot.username}, ${snapshot.profileExists}, ${snapshot.isDeleted})
+        ("user_id", "source_version", "username", "profile_exists", "is_deleted", "is_banned")
+      VALUES (${snapshot.userId}, ${incomingVersion}, ${snapshot.username}, ${snapshot.profileExists}, ${snapshot.isDeleted}, ${snapshot.isBanned ?? null})
       ON CONFLICT ("user_id") DO NOTHING
     `;
     if (inserted === 1) return { outcome: 'APPLIED' };
@@ -55,9 +56,14 @@ export class PostAdminUserProfileRepository extends PostAdminUserProfiles {
     if (!stored) throw this.storageInvariantError();
     if (incomingVersion < stored.sourceVersion) return { outcome: 'STALE' };
     if (incomingVersion === stored.sourceVersion) {
-      return this.hasSameContent({ stored, snapshot })
-        ? { outcome: 'UNCHANGED' }
-        : { outcome: 'PROTOCOL_CONFLICT', reason: 'VERSION_CONTENT_MISMATCH' };
+      if (!this.hasSameContent({ stored, snapshot })) {
+        return { outcome: 'PROTOCOL_CONFLICT', reason: 'VERSION_CONTENT_MISMATCH' };
+      }
+      if (stored.isBanned === null && snapshot.isBanned !== undefined) {
+        await this.writeProfile({ snapshot, expectedVersion: stored.sourceVersion });
+        return { outcome: 'APPLIED' };
+      }
+      return { outcome: 'UNCHANGED' };
     }
     if (stored.isDeleted && !snapshot.isDeleted) {
       return { outcome: 'PROTOCOL_CONFLICT', reason: 'TOMBSTONE_RESURRECTION' };
@@ -77,15 +83,19 @@ export class PostAdminUserProfileRepository extends PostAdminUserProfiles {
     if (stored.isDeleted && !snapshot.isDeleted) {
       return { outcome: 'PROTOCOL_CONFLICT', reason: 'TOMBSTONE_RESURRECTION' };
     }
-    if (this.hasSameContent({ stored, snapshot })) return { outcome: 'UNCHANGED' };
-    await this.writeProfile({ snapshot, expectedVersion });
+    const isBanned = snapshot.isBanned ?? stored.isBanned ?? undefined;
+    if (this.hasSameContent({ stored, snapshot }) && (isBanned ?? null) === stored.isBanned) {
+      return { outcome: 'UNCHANGED' };
+    }
+    await this.writeProfile({ snapshot: { ...snapshot, isBanned }, expectedVersion });
     return { outcome: 'REPAIRED' };
   }
 
   private async lockProfile(userId: string): Promise<StoredPostProfile | null> {
     const rows = await this.transaction.$queryRaw<StoredPostProfile[]>`
       SELECT "user_id" AS "userId", "source_version" AS "sourceVersion", "username",
-             "profile_exists" AS "profileExists", "is_deleted" AS "isDeleted"
+             "profile_exists" AS "profileExists", "is_deleted" AS "isDeleted",
+             "is_banned" AS "isBanned"
       FROM "post_admin_user_profile" WHERE "user_id" = ${userId} FOR UPDATE
     `;
     return rows[0] ?? null;
@@ -103,6 +113,7 @@ export class PostAdminUserProfileRepository extends PostAdminUserProfiles {
         username: input.snapshot.username,
         profileExists: input.snapshot.profileExists,
         isDeleted: input.snapshot.isDeleted,
+        isBanned: input.snapshot.isBanned ?? null,
       },
     });
     if (result.count !== 1) throw this.storageInvariantError();
@@ -115,7 +126,10 @@ export class PostAdminUserProfileRepository extends PostAdminUserProfiles {
     return (
       input.stored.username === input.snapshot.username &&
       input.stored.profileExists === input.snapshot.profileExists &&
-      input.stored.isDeleted === input.snapshot.isDeleted
+      input.stored.isDeleted === input.snapshot.isDeleted &&
+      (input.stored.isBanned === null ||
+        input.snapshot.isBanned === undefined ||
+        input.stored.isBanned === input.snapshot.isBanned)
     );
   }
 

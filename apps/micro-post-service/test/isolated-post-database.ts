@@ -76,12 +76,13 @@ export function createIsolatedPostDatabase(input: {
   const names = readdirSync(directory)
     .filter((name) => /^\d/.test(name))
     .sort();
-  if (names.at(-1) !== POST_PUBLISHED_MIGRATION) throw new Error('Unexpected Post migration chain');
+  if (!names.includes(POST_PUBLISHED_MIGRATION)) throw new Error('Unexpected Post migration chain');
   for (const name of names) {
     if (name === POST_PROJECTION_MIGRATION) input.beforeProjectionMigration(sql);
     if (name === POST_PUBLISHED_MIGRATION) {
       input.beforePublishedMigration?.(sql);
       migrate(['deploy']);
+      break;
     } else {
       // Explicit previous-schema baseline, not a clean migrate deploy of the complete history.
       sql(readFileSync(join(directory, name, 'migration.sql'), 'utf8'));

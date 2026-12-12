@@ -7,7 +7,7 @@ import {
 import { CreatePostDto } from '../dto/create-post.dto';
 import { UpdatePostDto } from '../dto/update-post.dto';
 import { GetFeedQueryDto } from '../dto/get-feed-query.dto';
-import { GetLatestPostsQueryDto } from '../dto/get-latest.dto';
+import type { GetLatestPostsInput } from '../dto/get-latest.dto';
 import { GetLatestPostsRequest } from '@inctagram/contracts/generated/post';
 
 type ToCreatePostParams = {
@@ -18,6 +18,7 @@ type ToCreatePostParams = {
 type ToGetPostsByUserIdParams = {
   query: GetFeedQueryDto;
   ownerId: string;
+  viewerId?: string;
 };
 
 type ToDeletePostParams = {
@@ -26,7 +27,7 @@ type ToDeletePostParams = {
 };
 
 type ToGetLatestPostsParams = {
-  query: GetLatestPostsQueryDto;
+  query: GetLatestPostsInput;
 };
 
 type ToGetPostsCountParams = {
@@ -47,6 +48,7 @@ export class PostRequestMapper {
       ownerId: params.ownerId,
       cursor: params.query.cursor,
       pageSize: params.query.pageSize ?? 8,
+      viewerId: params.viewerId,
     };
   }
 
@@ -68,6 +70,7 @@ export class PostRequestMapper {
   static toGetLatestPosts(params: ToGetLatestPostsParams): GetLatestPostsRequest {
     return {
       limit: params.query.limit ?? 4,
+      viewerId: params.query.viewerId,
     };
   }
 

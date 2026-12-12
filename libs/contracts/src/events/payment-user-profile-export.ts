@@ -8,6 +8,7 @@ export type PaymentProfileExportRequest = Readonly<{
   afterUserId?: string;
   upperUserId?: string;
   limit: number;
+  includeModeration?: boolean;
 }>;
 export type PaymentProfileExportPage = Readonly<{
   protocolVersion: 1;

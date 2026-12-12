@@ -40,6 +40,18 @@ import {
 import { SuperadminPostImagesMapper } from './application/mappers/superadmin-post-images.mapper';
 import { SuperadminPostsQueryRepository } from './infrastructure/repositories/superadmin-posts.query-repository';
 import { SuperadminPostFilesAdapter } from './infrastructure/grpc/superadmin-post-files.adapter';
+import { PostCommentsGrpcController } from './api/post-comments-grpc.controller';
+import { PostCommentsService } from './application/services/post-comments.service';
+import { PostCommentsRepository } from './domain/interfaces/post-comments.repository';
+import { PrismaPostCommentsRepository } from './infrastructure/repositories/post-comments.repository';
+import { PostLikesGrpcController } from './api/post-likes-grpc.controller';
+import { FollowingFeedGrpcController } from './api/following-feed-grpc.controller';
+import { FollowingFeedService } from './application/services/following-feed.service';
+import { FollowingFeedRepository } from './domain/interfaces/following-feed.repository';
+import { PrismaFollowingFeedRepository } from './infrastructure/repositories/following-feed.repository';
+import { PostLikesService } from './application/services/post-likes.service';
+import { PostLikesRepository } from './domain/interfaces/post-likes.repository';
+import { PrismaPostLikesRepository } from './infrastructure/repositories/post-likes.repository';
 import { PostPublishedRelay } from './infrastructure/post-published.relay';
 import { SuperadminPostsGrpcController } from './api/superadmin-posts-grpc.controller';
 
@@ -87,9 +99,21 @@ const Repositories = [
       },
     ]),
   ],
-  controllers: [PostsController, SuperadminPostsGrpcController],
+  controllers: [
+    PostsController,
+    PostCommentsGrpcController,
+    PostLikesGrpcController,
+    FollowingFeedGrpcController,
+    SuperadminPostsGrpcController,
+  ],
   providers: [
     PrismaService,
+    PostCommentsService,
+    PostLikesService,
+    FollowingFeedService,
+    { provide: FollowingFeedRepository, useClass: PrismaFollowingFeedRepository },
+    { provide: PostLikesRepository, useClass: PrismaPostLikesRepository },
+    { provide: PostCommentsRepository, useClass: PrismaPostCommentsRepository },
     ...Repositories,
     ...Handlers,
     FileGrpcClient,

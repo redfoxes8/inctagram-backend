@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Inject,
@@ -32,6 +33,7 @@ import type { IAuthRequestInfo } from '../../../../common/interfaces/auth-reques
 import { UpdateProfileCommand } from '../../application/use-cases/update-profile.use-case';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtGuard } from '../../../../common/guards/jwt-auth.guard';
+import { OptionalJwtGuard } from '../../../../common/guards/optional-jwt-auth.guard';
 import { CurrentUserId } from '../../../auth/api/decorators/current-user-id.decorator';
 import { ConfirmAvatarCommand } from '../../application/commands/confirm-avatar.command';
 import { GetAvatarUploadUrlCommand } from '../../application/commands/get-avatar-upload-url.command';
@@ -52,9 +54,13 @@ export class ProfileController {
   ) {}
 
   @Get(':userId')
+  @UseGuards(OptionalJwtGuard)
+  @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
     summary: 'Get public profile',
-    description: 'Retrieves public profile details of a user, along with the posts count.',
+    description:
+      'Returns a public profile with post and follow counts. A valid bearer token also adds isFollowing.',
+    security: [{}, { bearer: [] }],
   })
   @ApiParam({
     name: 'userId',
@@ -66,12 +72,14 @@ export class ProfileController {
     type: GetProfileResponseDto,
   })
   @ApiDomainError(404, 'Profile not found', 'Profile was not found')
+  @ApiDomainError(401, 'Invalid bearer credentials if supplied', 'Unauthorized')
   @ApiDomainError(503, 'Service unavailable', 'Service unavailable')
   public async getProfile(
     @Param('userId', ParseUUIDPipe) userId: string,
+    @Request() request: Partial<Pick<IAuthRequestInfo, 'user'>>,
   ): Promise<GetProfileResponseDto> {
     logger.debug(`Incoming request: userId=${userId}`);
-    return this.queryBus.execute(new GetProfileQuery(userId));
+    return this.queryBus.execute(new GetProfileQuery({ userId, viewerId: request.user?.userId }));
   }
 
   @Put('update')

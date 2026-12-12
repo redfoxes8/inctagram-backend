@@ -9,7 +9,7 @@ export const PAYMENT_USER_PROFILE_CHANGED_EVENT_TYPE = 'payment.user-profile.cha
 export const PAYMENT_USER_PROFILE_CHANGED_ROUTING_KEY = PAYMENT_USER_PROFILE_CHANGED_EVENT_TYPE;
 export const PAYMENT_USER_PROFILE_SCHEMA_VERSION = 1;
 
-export type PaymentUserProfileChangedV1 = PaymentUserProfileSnapshot &
+export type PaymentUserProfileChangedV1 = Omit<PaymentUserProfileSnapshot, 'isBanned'> &
   Readonly<{
     eventType: typeof PAYMENT_USER_PROFILE_CHANGED_EVENT_TYPE;
     schemaVersion: typeof PAYMENT_USER_PROFILE_SCHEMA_VERSION;
@@ -28,6 +28,7 @@ export function parsePaymentUserProfileChangedV1(value: unknown): PaymentUserPro
   if (
     eventType !== PAYMENT_USER_PROFILE_CHANGED_EVENT_TYPE ||
     schemaVersion !== PAYMENT_USER_PROFILE_SCHEMA_VERSION ||
+    'isBanned' in snapshot ||
     typeof eventId !== 'string' ||
     !isUUID(eventId) ||
     typeof occurredAt !== 'string' ||

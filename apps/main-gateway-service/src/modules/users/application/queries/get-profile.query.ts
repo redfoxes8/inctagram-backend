@@ -10,13 +10,14 @@ import {
 import { ProfileHttpMapper } from '../../api/rest/mappers/profile.http.mapper';
 import { GetProfileResponseDto } from '../../api/rest/dto/get-profile.dto';
 import { IPostGrpcAdapter } from '../../../posts/infrastructure/interfaces/post-grpc-adapter.interface';
+import { FollowRepository } from '../../domain/interfaces/follow.repository';
 import {
   IUsersQueryRepository,
   UserViewType,
 } from '../../domain/interfaces/users.query-repository.interface';
 
 export class GetProfileQuery {
-  constructor(public readonly userId: string) {}
+  constructor(public readonly input: { userId: string; viewerId?: string }) {}
 }
 
 @QueryHandler(GetProfileQuery)
@@ -26,15 +27,17 @@ export class GetProfileHandler implements IQueryHandler<GetProfileQuery, GetProf
     private readonly userProfileQueryRepository: IProfileQueryRepository,
     private readonly postGrpcAdapter: IPostGrpcAdapter,
     private readonly usersQueryRepository: IUsersQueryRepository,
+    private readonly follows: FollowRepository,
   ) {}
 
-  async execute(query: GetProfileQuery): Promise<GetProfileResponseDto> {
+  async execute({ input }: GetProfileQuery): Promise<GetProfileResponseDto> {
+    const { userId, viewerId } = input;
     const startTime = Date.now();
 
-    this.logger.debug(`Handler started: userId=${query.userId}`);
+    this.logger.debug(`Handler started: userId=${userId}`);
 
     const profile: ProfileViewType | null =
-      await this.userProfileQueryRepository.getProfileByUserId(query.userId);
+      await this.userProfileQueryRepository.getProfileByUserId(userId);
 
     if (!profile) {
       throw new DomainException({
@@ -44,7 +47,7 @@ export class GetProfileHandler implements IQueryHandler<GetProfileQuery, GetProf
     }
     this.logger.debug(`Profile loaded: exists=${!!profile}`);
 
-    const user: UserViewType | null = await this.usersQueryRepository.getUserById(query.userId);
+    const user: UserViewType | null = await this.usersQueryRepository.getUserById(userId);
 
     if (!user) {
       throw new DomainException({
@@ -53,13 +56,23 @@ export class GetProfileHandler implements IQueryHandler<GetProfileQuery, GetProf
       });
     }
 
-    const postsCount: number = await this.postGrpcAdapter.getPostsCount(query.userId);
+    const [postsCount, [stats]] = await Promise.all([
+      this.postGrpcAdapter.getPostsCount(userId),
+      this.follows.readStats({ userIds: [userId], viewerId }),
+    ]);
     this.logger.debug(`postsCount received: count=${postsCount}`);
 
     this.logger.debug('Aggregation completed');
     const elapsed = Date.now() - startTime;
     this.logger.debug(`Handler completed: elapsed=${elapsed}ms`);
 
-    return ProfileHttpMapper.toGetProfile(profile, user.accountType, postsCount);
+    return ProfileHttpMapper.toGetProfile({
+      profile,
+      accountType: user.accountType,
+      postsCount,
+      followersCount: stats.followersCount,
+      followingCount: stats.followingCount,
+      isFollowing: viewerId === undefined ? undefined : stats.isFollowing,
+    });
   }
 }

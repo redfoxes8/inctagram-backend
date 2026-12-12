@@ -4,11 +4,15 @@ import { type ProfileViewType } from '../../../domain/interfaces/user-profile.qu
 import { GetProfileResponseDto } from '../dto/get-profile.dto';
 
 export class ProfileHttpMapper {
-  public static toGetProfile(
-    profile: ProfileViewType,
-    accountType: AccountType,
-    postsCount: number,
-  ): GetProfileResponseDto {
+  public static toGetProfile(input: {
+    profile: ProfileViewType;
+    accountType: AccountType;
+    postsCount: number;
+    followersCount: number;
+    followingCount: number;
+    isFollowing?: boolean;
+  }): GetProfileResponseDto {
+    const { profile, accountType, postsCount, followersCount, followingCount, isFollowing } = input;
     return {
       id: profile.userId,
       username: profile.username,
@@ -19,8 +23,9 @@ export class ProfileHttpMapper {
       city: profile.city ?? null,
       aboutMe: profile.aboutMe ?? null,
       avatarUrl: profile.avatarUrl ?? null,
-      followersCount: 0,
-      followingCount: 0,
+      followersCount,
+      followingCount,
+      ...(isFollowing === undefined ? {} : { isFollowing }),
       postsCount,
       accountType,
     };

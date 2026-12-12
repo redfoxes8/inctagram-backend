@@ -184,12 +184,14 @@ export class PostUserProfileConsumer implements OnModuleInit, OnModuleDestroy {
       await this.forward({ ...input, reason: 'INVALID_EVENT' });
       return;
     }
+    const ban = input.message.properties.headers?.[topology.POST_PROFILE_BAN_HEADER];
     const snapshot = normalizePaymentUserProfileSnapshot({
       userId: event.userId,
       sourceVersion: event.sourceVersion,
       username: event.username,
       profileExists: event.profileExists,
       isDeleted: event.isDeleted,
+      ...(typeof ban === 'boolean' ? { isBanned: ban } : {}),
     });
     let conflict: boolean;
     try {

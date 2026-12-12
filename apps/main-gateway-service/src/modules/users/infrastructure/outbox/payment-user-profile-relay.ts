@@ -11,6 +11,7 @@ import { PrismaService } from '../../../../core/prisma/prisma.service';
 import { GatewayConfig } from '../../../../core/gateway.config';
 import { PaymentProfileConfirmPublisher } from '../../../../../../../libs/common/src/messaging/payment-profile-confirm-publisher';
 import { parsePaymentUserProfileChangedV1 } from '../../../../../../../libs/contracts/src/events/payment-user-profile-changed-v1.event';
+import { POST_PROFILE_BAN_HEADER } from '../../../../../../../libs/contracts/src/events/post-user-profile-delivery';
 import { PAYMENT_PROFILE_ROUTING_KEY } from '../../../../../../../libs/contracts/src/events/payment-user-profile-delivery';
 
 type ClaimedProfile = {
@@ -19,6 +20,7 @@ type ClaimedProfile = {
   sourceVersion: bigint;
   payload: unknown;
   attempts: number;
+  isBanned: boolean | null;
 };
 
 @Injectable()
@@ -130,7 +132,7 @@ export class PaymentUserProfileRelay implements OnModuleDestroy {
     const leaseId = randomUUID();
     try {
       const rows = await this.prisma.$queryRaw<ClaimedProfile[]>`
-        UPDATE "PaymentUserProfileOutbox"
+        UPDATE "PaymentUserProfileOutbox" AS outbox
         SET "leaseId" = ${leaseId}::uuid, "leaseUntil" = clock_timestamp() + interval '30 seconds',
             "attempts" = "attempts" + 1
         WHERE "id" IN (
@@ -139,7 +141,10 @@ export class PaymentUserProfileRelay implements OnModuleDestroy {
             AND ("leaseUntil" IS NULL OR "leaseUntil" <= clock_timestamp())
           ORDER BY "createdAt", "id" FOR UPDATE SKIP LOCKED LIMIT 1
         )
-        RETURNING "id", "userId", "sourceVersion", "payload", "attempts"
+        RETURNING "id", "userId", "sourceVersion", "payload", "attempts",
+          (SELECT account."isBanned" FROM "User" account
+            WHERE account."id" = outbox."userId"
+              AND account."paymentProfileVersion" = outbox."sourceVersion") AS "isBanned"
       `;
       const row = rows[0];
       if (!row || this.stopped) return 'EMPTY';
@@ -156,6 +161,7 @@ export class PaymentUserProfileRelay implements OnModuleDestroy {
           routingKey: PAYMENT_PROFILE_ROUTING_KEY,
           messageId: row.id,
           content: Buffer.from(JSON.stringify(row.payload)),
+          headers: row.isBanned === null ? undefined : { [POST_PROFILE_BAN_HEADER]: row.isBanned },
         });
         await this.prisma.$executeRaw`
           UPDATE "PaymentUserProfileOutbox" SET "publishedAt" = clock_timestamp(),

@@ -6,6 +6,8 @@ import { ApiDomainError } from '../../../../../../../libs/common/src';
 import { JwtGuard } from '../../../../common/guards/jwt-auth.guard';
 import { CheckUsernameQuery } from '../../application/queries/check-username.query';
 import { GetMeQuery } from '../../application/queries/get-me.query';
+import { SearchProfilesQuery } from '../../application/queries/search-profiles.query';
+import { SearchProfilesQueryDto, SearchProfilesResponseDto } from './dto/search-profiles.dto';
 import { UserMeResponseDto } from './dto/user-me.dto';
 import { CountUsersQuery } from '../../application/queries/count-users.query';
 import type { IAuthRequestInfo } from '../../../../common/interfaces/auth-request-info.interface';
@@ -14,6 +16,21 @@ import type { IAuthRequestInfo } from '../../../../common/interfaces/auth-reques
 @Controller('users')
 export class UsersController {
   constructor(@Inject(QueryBus) private readonly queryBus: QueryBus) {}
+
+  @Get('search')
+  @UseGuards(JwtGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Search public profiles by username',
+    description:
+      'Matches full usernames and literal substrings regardless of case. Results are ordered by username. Use userId to open the public profile and its posts.',
+  })
+  @ApiOkResponse({ type: SearchProfilesResponseDto })
+  @ApiDomainError(400, 'Invalid search query or cursor', 'Validation failed')
+  @ApiDomainError(401, 'Unauthorized', 'Unauthorized')
+  public async search(@Query() query: SearchProfilesQueryDto): Promise<SearchProfilesResponseDto> {
+    return this.queryBus.execute(new SearchProfilesQuery(query));
+  }
 
   @Get('me')
   @UseGuards(JwtGuard)
