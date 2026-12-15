@@ -192,13 +192,32 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
   });
 
   it('does not start without marker/consumer; completes empty source and schedules daily reconciliation', async () => {
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await bootstrap().runOnce();
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'post.profile.bootstrap.wait',
+        reason: 'GATEWAY_REVISION_UNCONFIRMED',
+        replica: expect.any(String),
+      }),
+    );
     expect(
       await post.postAdminUserProjectionSync.findUnique({ where: { id: SYNC_ID } }),
     ).toMatchObject({ phase: 'NOT_READY', leaseGeneration: 0n });
     await markRollout();
     jest.spyOn(consumer, 'isConnected').mockReturnValue(false);
-    await bootstrap().runOnce();
+    const runner = bootstrap();
+    log.mockClear();
+    await runner.runOnce();
+    await runner.runOnce();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'post.profile.bootstrap.wait',
+        reason: 'RABBITMQ_NOT_CONNECTED',
+        replica: expect.any(String),
+      }),
+    );
     expect(
       await post.postAdminUserProjectionSync.findUnique({ where: { id: SYNC_ID } }),
     ).toMatchObject({ phase: 'NOT_READY', leaseGeneration: 0n });
@@ -222,6 +241,7 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
   });
 
   it('resumes persisted 500-row progress in a new service and keeps READY through reconciliation', async () => {
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await source(501);
     await markRollout();
     const firstRunner = bootstrap();
@@ -265,6 +285,41 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
       upperUserId: saved.upperUserId,
       passId: saved.passId,
     });
+    const finalBatch = {
+      passId: saved.passId,
+      leaseGeneration: complete.leaseGeneration.toString(),
+      sourceRevision: 'isolated-all-writers-revision',
+      phase: 'LOADING',
+      lastPage: true,
+      rows: 1,
+    };
+    expect(log.mock.calls.map(([entry]) => entry)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ...finalBatch,
+          event: 'post.profile.export',
+          grpcStatus: 0,
+          durationMs: expect.any(Number),
+        }),
+        expect.objectContaining({
+          ...finalBatch,
+          event: 'post.profile.bootstrap.batch_committed',
+          progressRows: 1,
+          cursorAdvanced: true,
+        }),
+        expect.objectContaining({
+          ...finalBatch,
+          event: 'post.profile.bootstrap.ready',
+          phaseAfter: 'READY',
+        }),
+      ]),
+    );
+    const events = log.mock.calls.map(([entry]: [unknown, ...unknown[]]) =>
+      typeof entry === 'object' && entry !== null && 'event' in entry ? entry.event : undefined,
+    );
+    expect(events.lastIndexOf('post.profile.bootstrap.batch_committed')).toBeLessThan(
+      events.indexOf('post.profile.bootstrap.ready'),
+    );
     await allowAttempt();
     const reconcile = await progress.claim();
     expect(reconcile).not.toBeNull();
@@ -323,6 +378,8 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
   });
 
   it('fences takeover and expiry during apply, rolling back all snapshots and cursor before READY', async () => {
+    const warnings = jest.spyOn(Logger.prototype, 'warn');
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     await source();
     await markRollout();
     const claims = await Promise.all([
@@ -338,6 +395,15 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
     await expect(
       progress.complete({ lease: old, page: exported, consumerConnected: consumer.isConnected }),
     ).rejects.toThrow('LEASE_LOST');
+    expect(warnings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'post.profile.bootstrap.batch_rolled_back',
+        reason: 'LEASE_LOST_BEFORE_WRITE',
+        leaseGeneration: old.generation.toString(),
+        lastPage: true,
+        progressRows: null,
+      }),
+    );
     // Controlled DB expiry after transaction start: now() would incorrectly keep the lease valid.
     await post.$executeRawUnsafe(`CREATE FUNCTION fixture_expire_post_lease() RETURNS trigger LANGUAGE plpgsql AS $body$
       BEGIN UPDATE post_admin_user_projection_sync SET lease_until = transaction_timestamp() + interval '10 milliseconds';
@@ -357,6 +423,25 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
       expect(
         await post.postAdminUserProjectionSync.findUnique({ where: { id: SYNC_ID } }),
       ).toMatchObject({ phase: 'LOADING', cursor: null, lastCompletedAt: null });
+      const expiredBatch = {
+        reason: 'PROGRESS_UPDATE_REJECTED',
+        progressRows: 0,
+        passId: replacement!.passId,
+        leaseGeneration: replacement!.generation.toString(),
+        lastPage: true,
+      };
+      expect(warnings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...expiredBatch,
+          event: 'post.profile.bootstrap.batch_rolled_back',
+        }),
+      );
+      expect(warnings).toHaveBeenCalledWith(
+        expect.objectContaining({ ...expiredBatch, event: 'post.profile.bootstrap.ready_blocked' }),
+      );
+      expect(log).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'post.profile.bootstrap.ready' }),
+      );
     } finally {
       await post.$executeRawUnsafe('DROP TRIGGER fixture_expire_post ON post_admin_user_profile');
       await post.$executeRawUnsafe('DROP FUNCTION fixture_expire_post_lease()');
@@ -368,6 +453,7 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
   });
 
   it('persists cursor through actual UNIMPLEMENTED/outage and bounded export retry', async () => {
+    const warnings = jest.spyOn(Logger.prototype, 'warn');
     await source(3);
     await markRollout();
     await post.postAdminUserProjectionSync.update({
@@ -399,6 +485,8 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
       expect(await broken.exportPage({ limit: 500 })).toEqual({
         outcome: 'UNAVAILABLE',
         unimplemented: true,
+        grpcStatus: 12,
+        reason: 'GRPC_ERROR',
       });
       await runner.runOnce();
       let state = await post.postAdminUserProjectionSync.findUniqueOrThrow({
@@ -412,6 +500,25 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
       });
       expect(state.nextRunAt.getTime() - state.lastBatchAt!.getTime()).toBeGreaterThanOrEqual(
         60000,
+      );
+      expect(warnings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'post.profile.export',
+          code: 'EXPORT_UNIMPLEMENTED',
+          grpcStatus: 12,
+          durationMs: expect.any(Number),
+          leaseGeneration: state.leaseGeneration.toString(),
+        }),
+      );
+      expect(warnings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'post.profile.bootstrap.retry',
+          reason: 'RETRY_SCHEDULED',
+          cause: 'EXPORT_FAILED',
+          delaySeconds: 60,
+          nextRunAt: state.nextRunAt,
+          leaseGeneration: state.leaseGeneration.toString(),
+        }),
       );
       expect(await progress.claim()).toBeNull();
       older.forceShutdown();
@@ -428,6 +535,14 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
       >`SELECT extract(epoch FROM ("next_run_at"-clock_timestamp()))::double precision AS delay FROM "post_admin_user_projection_sync" WHERE "id"=${SYNC_ID}`;
       expect(delays[0].delay).toBeGreaterThan(29);
       expect(delays[0].delay).toBeLessThanOrEqual(300);
+      expect(warnings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'post.profile.export',
+          code: 'EXPORT_UNAVAILABLE',
+          grpcStatus: 14,
+          leaseGeneration: state.leaseGeneration.toString(),
+        }),
+      );
     } finally {
       broken.onModuleDestroy();
       older.forceShutdown();
@@ -452,6 +567,8 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
     expect(await client.exportPage({ limit: 500 })).toEqual({
       outcome: 'UNAVAILABLE',
       unimplemented: false,
+      grpcStatus: null,
+      reason: 'CLIENT_DISABLED',
     });
     expect(create).not.toHaveBeenCalled();
     const runner = bootstrap(client);
