@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { DomainException, DomainExceptionCode } from '../../../../../../../libs/common/src';
 import {
@@ -17,12 +17,14 @@ import { decodeCommentCursor, encodeCommentCursor } from '../utils/post-comment-
 
 @Injectable()
 export class PostCommentsService {
+  private readonly logger = new Logger(PostCommentsService.name);
+
   constructor(
     private readonly comments: PostCommentsRepository,
     private readonly config: PostConfig,
   ) {}
 
-  async create(input: PostCommentInput): Promise<PostCommentRecord> {
+  async create(input: PostCommentInput, requestId?: string): Promise<PostCommentRecord> {
     if (
       !isUUID(input.postId) ||
       !isUUID(input.authorId) ||
@@ -37,8 +39,8 @@ export class PostCommentsService {
         message: 'Invalid comment',
       });
     }
-    this.requireModeration();
-    return this.comments.create(input);
+    this.requireModeration({ authorId: input.authorId, postId: input.postId, requestId });
+    return this.comments.create(input, requestId);
   }
 
   async list(input: {
@@ -89,8 +91,19 @@ export class PostCommentsService {
     return this.comments.countVisibleByPosts(postIds);
   }
 
-  private requireModeration(): void {
+  private requireModeration(comment?: {
+    authorId: string;
+    postId: string;
+    requestId?: string;
+  }): void {
     if (!this.config.userProjectionSyncEnabled) {
+      if (comment) {
+        this.logger.warn({
+          event: 'post.comment.create.moderation_unavailable',
+          reason: 'profile_sync_disabled',
+          ...comment,
+        });
+      }
       throw new DomainException({
         code: DomainExceptionCode.ServiceUnavailable,
         message: 'Comment moderation unavailable',

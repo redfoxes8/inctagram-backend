@@ -1,5 +1,7 @@
+import type { Metadata } from '@grpc/grpc-js';
 import { Controller, UseInterceptors } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
+import { isUUID } from 'class-validator';
 import type {
   CreatePostCommentRequest,
   ListPostCommentsRequest,
@@ -32,8 +34,16 @@ export class PostCommentsGrpcController {
   ) {}
 
   @GrpcMethod('PostService', 'CreatePostComment')
-  async createPostComment(request: CreatePostCommentRequest): Promise<PostComment> {
-    return { ...toGrpcComment(await this.comments.create(request)), likesCount: 0, isLiked: false };
+  async createPostComment(
+    request: CreatePostCommentRequest,
+    metadata?: Metadata,
+  ): Promise<PostComment> {
+    const requestId = metadata?.get('x-request-id')[0];
+    const comment = await this.comments.create(
+      request,
+      typeof requestId === 'string' && isUUID(requestId, '4') ? requestId : undefined,
+    );
+    return { ...toGrpcComment(comment), likesCount: 0, isLiked: false };
   }
 
   @GrpcMethod('PostService', 'ListPostComments')

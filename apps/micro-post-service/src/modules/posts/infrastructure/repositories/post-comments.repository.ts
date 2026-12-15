@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DomainException, DomainExceptionCode } from '../../../../../../../libs/common/src';
 import { Prisma } from '../../../../core/prisma/client';
 import { PrismaService } from '../../../../core/prisma/prisma.service';
@@ -16,11 +16,13 @@ const VISIBLE_AUTHOR = Prisma.sql`NOT profile."is_deleted" AND profile."is_banne
 
 @Injectable()
 export class PrismaPostCommentsRepository extends PostCommentsRepository {
+  private readonly logger = new Logger(PrismaPostCommentsRepository.name);
+
   constructor(private readonly prisma: PrismaService) {
     super();
   }
 
-  async create(input: PostCommentInput): Promise<PostCommentRecord> {
+  async create(input: PostCommentInput, requestId?: string): Promise<PostCommentRecord> {
     return this.prisma.$transaction(async (transaction): Promise<PostCommentRecord> => {
       const posts = await transaction.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "Post" WHERE "id" = ${input.postId}::uuid AND "deletedAt" IS NULL FOR SHARE
@@ -42,6 +44,13 @@ export class PrismaPostCommentsRepository extends PostCommentsRepository {
         });
       }
       if (!author || author.isBanned === null) {
+        this.logger.warn({
+          event: 'post.comment.create.moderation_unavailable',
+          reason: author ? 'ban_status_unknown' : 'author_projection_missing',
+          requestId,
+          authorId: input.authorId,
+          postId: input.postId,
+        });
         throw new DomainException({
           code: DomainExceptionCode.ServiceUnavailable,
           message: 'Comment moderation unavailable',

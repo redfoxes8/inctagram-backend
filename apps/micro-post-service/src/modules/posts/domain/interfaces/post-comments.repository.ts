@@ -24,7 +24,7 @@ export type CommentPosition = {
 export type PostCommentPage = { items: PostCommentRecord[]; commentsCount: number };
 
 export abstract class PostCommentsRepository {
-  abstract create(input: PostCommentInput): Promise<PostCommentRecord>;
+  abstract create(input: PostCommentInput, requestId?: string): Promise<PostCommentRecord>;
 
   abstract countVisibleByPosts(postIds: string[]): Promise<Map<string, number>>;
 
