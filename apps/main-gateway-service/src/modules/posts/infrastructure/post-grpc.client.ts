@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { Metadata, status } from '@grpc/grpc-js';
 import { Inject, Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { type ClientGrpc } from '@nestjs/microservices';
 import {
@@ -63,7 +65,38 @@ export class PostGrpcClient implements OnModuleInit {
   }
 
   createPostComment(request: CreatePostCommentRequest): Promise<PostComment> {
-    return this.interactionRequest(this.postService.createPostComment(request));
+    const requestId = randomUUID();
+    const metadata = new Metadata();
+    metadata.set('x-request-id', requestId);
+
+    return this.interactionRequest(
+      this.postService.createPostComment(request, metadata),
+      (error) => {
+        const grpcStatus =
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          typeof error.code === 'number'
+            ? error.code
+            : undefined;
+        const timedOut = error instanceof TimeoutError;
+        if (
+          !timedOut &&
+          grpcStatus !== status.UNAVAILABLE &&
+          grpcStatus !== status.DEADLINE_EXCEEDED
+        ) {
+          return;
+        }
+        this.logger.warn({
+          event: 'post.comment.create.rpc_failed',
+          requestId,
+          authorId: request.authorId,
+          postId: request.postId,
+          grpcStatus,
+          timedOut,
+        });
+      },
+    );
   }
 
   listPostComments(request: ListPostCommentsRequest): Promise<ListPostCommentsResponse> {
@@ -78,10 +111,14 @@ export class PostGrpcClient implements OnModuleInit {
     return this.interactionRequest(this.postService.setCommentLike(request));
   }
 
-  private async interactionRequest<Response>(source: Observable<Response>): Promise<Response> {
+  private async interactionRequest<Response>(
+    source: Observable<Response>,
+    onFailure?: (error: unknown) => void,
+  ): Promise<Response> {
     try {
       return await firstValueFrom(source.pipe(timeout({ first: 5000 })));
     } catch (error: unknown) {
+      onFailure?.(error);
       if (error instanceof TimeoutError) {
         throw new DomainException({
           code: DomainExceptionCode.ServiceUnavailable,
