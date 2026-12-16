@@ -47,7 +47,12 @@ export class PostProfileBootstrapService {
     let lease: PostProjectionLease | null = null;
     try {
       lease = await this.progress.claim();
-      if (!lease) return this.progress.nextCheckAt;
+      if (!lease) {
+        if (this.progress.waitReason === 'GATEWAY_REVISION_UNCONFIRMED') {
+          this.exporter.probeUnconfirmedGatewayRevision?.();
+        }
+        return this.progress.nextCheckAt;
+      }
       const fields = postProfilePassFields(lease);
       const exportStartedAt = performance.now();
       const result = await this.exporter.exportPage(lease.request);

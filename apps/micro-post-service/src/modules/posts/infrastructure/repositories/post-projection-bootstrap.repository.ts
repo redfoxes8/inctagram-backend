@@ -85,6 +85,7 @@ export class PostProjectionBootstrapRepository extends PostProjectionProgress {
       throw new Error('PROFILE_SYNC_STATE_MISSING');
     }
     this.nextCheckAt = row.nextCheckAt;
+    this.waitReason = row.waitReason;
     if (!row.leaseOwner) {
       this.logger.wait(row.waitReason ?? 'CLAIM_NOT_ACQUIRED', {
         passId: row.passId,

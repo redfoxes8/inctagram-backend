@@ -14,6 +14,7 @@ export type PostProfileExportResult =
 
 export abstract class PostProfileExport {
   abstract exportPage(request: PaymentProfileExportRequest): Promise<PostProfileExportResult>;
+  probeUnconfirmedGatewayRevision?(): void;
 }
 
 export abstract class PostProfileConsumerState {
@@ -47,6 +48,7 @@ export function postProfilePassFields(lease: PostProjectionLease): {
 export abstract class PostProjectionProgress {
   // Scheduling hint from the last claim; never substitutes API readiness checks.
   nextCheckAt = new Date(0);
+  waitReason: string | null = null;
   abstract claim(): Promise<PostProjectionLease | null>;
   abstract complete(input: {
     lease: PostProjectionLease;
