@@ -1,4 +1,4 @@
-import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { ClientProxyFactory, Transport, type ClientGrpc } from '@nestjs/microservices';
 import { join } from 'node:path';
 import { firstValueFrom, timeout } from 'rxjs';
@@ -20,7 +20,6 @@ import {
 
 @Injectable()
 export class PostProfileExportClient extends PostProfileExport implements OnModuleDestroy {
-  private readonly logger = new Logger(PostProfileExportClient.name);
   private readonly client: (ClientGrpc & { close(): void }) | null;
   private readonly service: UserServiceClient | null;
 
@@ -43,15 +42,26 @@ export class PostProfileExportClient extends PostProfileExport implements OnModu
   }
 
   async exportPage(request: PaymentProfileExportRequest): Promise<PostProfileExportResult> {
-    if (!this.service) return { outcome: 'UNAVAILABLE', unimplemented: false };
+    if (!this.service) {
+      return {
+        outcome: 'UNAVAILABLE',
+        unimplemented: false,
+        grpcStatus: null,
+        reason: 'CLIENT_DISABLED',
+      };
+    }
+    let rpcStarted = false;
+    let responseReceived = false;
     try {
       validatePaymentProfileExportRequest(request);
+      rpcStarted = true;
       // RxJS timeout unsubscribes/cancels the unary call; it is not a propagated gRPC deadline.
       const response = await firstValueFrom(
         this.service
           .exportPaymentUserProfiles({ ...request, includeModeration: true })
           .pipe(timeout({ first: 5000 })),
       );
+      responseReceived = true;
       const page = normalizePaymentProfileExportPage({
         request,
         value: {
@@ -65,13 +75,24 @@ export class PostProfileExportClient extends PostProfileExport implements OnModu
       });
       return { outcome: 'SUCCESS', page };
     } catch (error: unknown) {
-      const unimplemented =
-        typeof error === 'object' && error !== null && 'code' in error && error.code === 12;
-      this.logger.warn({
-        event: 'post.profile.export',
-        code: unimplemented ? 'EXPORT_UNIMPLEMENTED' : 'EXPORT_UNAVAILABLE',
-      });
-      return { outcome: 'UNAVAILABLE', unimplemented };
+      let grpcStatus: number | null = responseReceived ? 0 : null;
+      let reason: 'GRPC_ERROR' | 'CLIENT_TIMEOUT' | 'INVALID_EXPORT' = 'INVALID_EXPORT';
+      if (rpcStarted && !responseReceived) {
+        reason =
+          error instanceof Error && error.name === 'TimeoutError' ? 'CLIENT_TIMEOUT' : 'GRPC_ERROR';
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          typeof error.code === 'number' &&
+          Number.isInteger(error.code) &&
+          error.code >= 0 &&
+          error.code <= 16
+        ) {
+          grpcStatus = error.code;
+        }
+      }
+      return { outcome: 'UNAVAILABLE', unimplemented: grpcStatus === 12, grpcStatus, reason };
     }
   }
 

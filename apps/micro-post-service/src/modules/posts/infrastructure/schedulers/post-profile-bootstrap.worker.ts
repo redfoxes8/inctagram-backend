@@ -1,11 +1,12 @@
 import { BACKGROUND_IDLE_MS } from '../../../../../../../libs/common/src/constants/background-polling';
-import { Injectable, Logger, type OnModuleInit, type OnModuleDestroy } from '@nestjs/common';
+import { Injectable, type OnModuleInit, type OnModuleDestroy } from '@nestjs/common';
 import { PostConfig } from '../../../../core/post.config';
 import { PostProfileBootstrapService } from '../../application/services/post-profile-bootstrap.service';
+import { PostProfileSyncLogger } from '../../application/utils/post-profile-sync-logger';
 
 @Injectable()
 export class PostProfileBootstrapWorker implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(PostProfileBootstrapWorker.name);
+  private readonly logger = new PostProfileSyncLogger(PostProfileBootstrapWorker.name);
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: Promise<void> | null = null;
   private stopped = false;
@@ -30,6 +31,9 @@ export class PostProfileBootstrapWorker implements OnModuleInit, OnModuleDestroy
     if (this.config.userProjectionSyncEnabled) {
       this.unsubscribe = this.bootstrap.onConsumerConnected(() => this.wake());
       this.schedule(1000);
+      this.logger.log('post.profile.bootstrap.worker', { enabled: true, firstCheckDelayMs: 1000 });
+    } else {
+      this.logger.log('post.profile.bootstrap.worker', { enabled: false, reason: 'FLAG_DISABLED' });
     }
   }
 
@@ -56,7 +60,10 @@ export class PostProfileBootstrapWorker implements OnModuleInit, OnModuleDestroy
         })
         .catch(() => {
           nextDelay = 60000;
-          this.logger.warn({ event: 'post.profile.bootstrap', code: 'SYNC_UNAVAILABLE' });
+          this.logger.warn('post.profile.bootstrap', 'RUN_FAILED', {
+            code: 'SYNC_UNAVAILABLE',
+            nextCheckAt: new Date(Date.now() + (this.wakeRequested ? 1000 : nextDelay)),
+          });
         })
         .finally(() => {
           this.pending = null;
