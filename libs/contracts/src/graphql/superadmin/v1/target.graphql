@@ -1,0 +1,280 @@
+# Target contract 1.7.0. Never load this file into runtime wholesale.
+scalar DateTime
+enum SuperadminUserSort {
+  USERNAME_ASC
+  USERNAME_DESC
+  CREATED_AT_DESC
+  CREATED_AT_ASC
+}
+enum SuperadminUserState {
+  ACTIVE
+  BLOCKED
+}
+
+enum SuperadminUsersBanFilter {
+  ALL
+  BLOCKED
+  NOT_BLOCKED
+}
+enum SuperadminDeleteOutcome {
+  DELETED
+  ALREADY_DELETED
+  NOT_FOUND
+}
+enum SuperadminBlockOutcome {
+  BLOCKED
+  ALREADY_BLOCKED
+  NOT_FOUND
+  USER_DELETED
+}
+enum SuperadminUnblockOutcome {
+  UNBLOCKED
+  ALREADY_ACTIVE
+  NOT_FOUND
+  USER_DELETED
+}
+input SuperadminLoginInput {
+  email: String!
+  password: String!
+}
+input SuperadminUsersInput {
+  page: Int! = 1
+  pageSize: Int! = 8
+  searchUsername: String
+  sort: SuperadminUserSort! = CREATED_AT_DESC
+  banFilter: SuperadminUsersBanFilter! = ALL
+}
+input SuperadminUserIdInput {
+  userId: ID!
+}
+enum SuperadminBanReasonCode {
+  BAD_BEHAVIOR
+  ADVERTISING_PLACEMENT
+  ANOTHER_REASON
+}
+input SuperadminBanReasonInput {
+  code: SuperadminBanReasonCode!
+  text: String
+}
+input PageInput {
+  page: Int! = 1
+  pageSize: Int! = 8
+}
+type SuperadminLoginPayload {
+  authenticated: Boolean!
+}
+type SuperadminLogoutPayload {
+  loggedOut: Boolean!
+}
+type SuperadminUserListItem {
+  userId: ID!
+  username: String
+  profileUrl: String
+  createdAt: DateTime!
+  state: SuperadminUserState!
+  isEmailConfirmed: Boolean!
+}
+type SuperadminUsersPage {
+  items: [SuperadminUserListItem!]!
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+type SuperadminUser {
+  userId: ID!
+  username: String
+  avatarUrl: String
+  profileUrl: String
+  createdAt: DateTime!
+  state: SuperadminUserState!
+  isEmailConfirmed: Boolean!
+  payments(input: PageInput!): PaymentConnection
+  followers(input: PageInput!): SuperadminFollowConnection
+  following(input: PageInput!): SuperadminFollowConnection
+}
+type SuperadminFollowItem {
+  userId: ID!
+}
+type SuperadminFollowConnection {
+  items: [SuperadminFollowItem!]!
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+type SuperadminDeleteUserPayload {
+  userId: ID!
+  outcome: SuperadminDeleteOutcome!
+}
+type SuperadminBlockUserPayload {
+  userId: ID!
+  outcome: SuperadminBlockOutcome!
+}
+type SuperadminUnblockUserPayload {
+  userId: ID!
+  outcome: SuperadminUnblockOutcome!
+}
+type PageInfo {
+  page: Int!
+  pageSize: Int!
+  pagesCount: Int!
+  hasNextPage: Boolean!
+}
+enum PaymentProvider {
+  STRIPE
+  PAYPAL
+}
+enum PaymentBillingInterval {
+  WEEK
+  MONTH
+}
+enum PaymentKind {
+  PURCHASE
+  RENEWAL
+}
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+enum CheckoutPurpose {
+  INITIAL_SUBSCRIPTION
+  ADDITIONAL_SUBSCRIPTION
+}
+type PaymentHistoryItem {
+  transactionId: ID!
+  createdAt: DateTime!
+  paidAt: DateTime
+  amountMinor: Int!
+  currency: String!
+  productId: ID!
+  productName: String!
+  billingInterval: PaymentBillingInterval!
+  billingIntervalCount: Int!
+  provider: PaymentProvider!
+  kind: PaymentKind!
+  status: PaymentStatus!
+  checkoutPurpose: CheckoutPurpose
+  subscriptionId: ID
+  subscriptionEndsAt: DateTime
+}
+type PaymentConnection {
+  items: [PaymentHistoryItem!]!
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+type Query {
+  superadminSession: SuperadminSessionPayload!
+  superadminUsers(input: SuperadminUsersInput!): SuperadminUsersPage!
+  superadminUser(userId: ID!): SuperadminUser
+}
+type SuperadminSessionPayload {
+  authenticated: Boolean!
+}
+type Mutation {
+  superadminLogin(input: SuperadminLoginInput!): SuperadminLoginPayload!
+  superadminLogout: SuperadminLogoutPayload!
+  superadminDeleteUser(input: SuperadminUserIdInput!): SuperadminDeleteUserPayload!
+  superadminBlockUser(
+    input: SuperadminUserIdInput!
+    reason: SuperadminBanReasonInput
+  ): SuperadminBlockUserPayload!
+  superadminUnblockUser(input: SuperadminUserIdInput!): SuperadminUnblockUserPayload!
+}
+
+enum SuperadminPaymentsSort {
+  USERNAME_ASC
+  USERNAME_DESC
+  CREATED_AT_ASC
+  CREATED_AT_DESC
+  AMOUNT_ASC
+  AMOUNT_DESC
+  PAYMENT_METHOD_ASC
+  PAYMENT_METHOD_DESC
+}
+input SuperadminPaymentsInput {
+  page: Int! = 1
+  searchUsername: String
+  sort: SuperadminPaymentsSort! = CREATED_AT_DESC
+}
+type SuperadminPaymentListItem {
+  transactionId: ID!
+  userId: ID!
+  username: String
+  avatarUrl: String
+  createdAt: DateTime!
+  amountMinor: Int!
+  currency: String!
+  productName: String!
+  billingInterval: PaymentBillingInterval!
+  billingIntervalCount: Int!
+  provider: PaymentProvider!
+  status: PaymentStatus!
+}
+type SuperadminPaymentsPage {
+  items: [SuperadminPaymentListItem!]!
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+extend type Query {
+  superadminPayments(input: SuperadminPaymentsInput!): SuperadminPaymentsPage
+}
+
+input SuperadminPostsInput {
+  first: Int! = 4
+  after: String
+  searchUsername: String
+}
+input SuperadminPostPublishedInput {
+  searchUsername: String
+}
+type SuperadminPostImage {
+  fileId: ID!
+  url: String
+  order: Int!
+}
+type SuperadminPost {
+  postId: ID!
+  userId: ID!
+  username: String
+  description: String!
+  publishedAt: DateTime!
+  images: [SuperadminPostImage!]!
+}
+type SuperadminPostsPageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+}
+type SuperadminPostsConnection {
+  items: [SuperadminPost!]!
+  pageInfo: SuperadminPostsPageInfo!
+}
+enum SuperadminPostPublishedEventKind {
+  READY
+  POST_PUBLISHED
+  RESYNC_REQUIRED
+}
+type SuperadminPostPublishedEvent {
+  kind: SuperadminPostPublishedEventKind!
+  post: SuperadminPost
+}
+extend type Query {
+  superadminPosts(input: SuperadminPostsInput!): SuperadminPostsConnection
+}
+type Subscription {
+  superadminPostPublished(input: SuperadminPostPublishedInput!): SuperadminPostPublishedEvent!
+}
+
+type SuperadminUserPhoto {
+  imageId: ID!
+  postId: ID!
+  url: String
+}
+type SuperadminUserPhotosConnection {
+  items: [SuperadminUserPhoto!]!
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+extend type SuperadminUser {
+  uploadedPhotos(input: PageInput!): SuperadminUserPhotosConnection
+}

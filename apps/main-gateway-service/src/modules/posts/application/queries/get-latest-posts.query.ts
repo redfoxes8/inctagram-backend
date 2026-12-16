@@ -1,9 +1,9 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { GetLatestPostsQueryDto, PostViewType } from '../../api/dto/get-latest.dto';
+import { type GetLatestPostsInput, PostViewType } from '../../api/dto/get-latest.dto';
 import { IPostGrpcAdapter } from '../../infrastructure/interfaces/post-grpc-adapter.interface';
 
 export class GetLatestPostsQuery {
-  constructor(public readonly query: GetLatestPostsQueryDto) {}
+  constructor(public readonly query: GetLatestPostsInput) {}
 }
 
 @QueryHandler(GetLatestPostsQuery)

@@ -48,6 +48,7 @@ describe('GetFeedHandler', () => {
           ],
           createdAt: new Date(1700000000 * 1000).toISOString(),
           updatedAt: new Date(1700000000 * 1000).toISOString(),
+          likesCount: 0,
         },
       ],
       nextCursor: 'cursor-1',
@@ -55,7 +56,7 @@ describe('GetFeedHandler', () => {
     });
   });
 
-  it('should pass ownerId, cursor and pageSize to gRPC client', async () => {
+  it('should pass the owner as viewer along with cursor and page size to gRPC', async () => {
     postGrpcClient.getPostsByUserId.mockResolvedValue({
       posts: [],
       nextCursor: undefined,
@@ -72,6 +73,7 @@ describe('GetFeedHandler', () => {
       ownerId: 'user-1',
       cursor: 'some-cursor',
       pageSize: 5,
+      viewerId: 'user-1',
     });
   });
 
@@ -89,6 +91,7 @@ describe('GetFeedHandler', () => {
       ownerId: 'user-1',
       cursor: undefined,
       pageSize: 8,
+      viewerId: 'user-1',
     });
   });
 
@@ -198,6 +201,7 @@ describe('GetFeedHandler', () => {
           images: [],
           createdAt: new Date(1700000000 * 1000).toISOString(),
           updatedAt: new Date(1700000000 * 1000).toISOString(),
+          likesCount: 0,
         },
       ],
       nextCursor: undefined,
@@ -222,8 +226,7 @@ describe('GetFeedHandler', () => {
 
     const query = new GetFeedQuery({ query: {}, ownerId: 'user-1' });
 
-    // BUG: PostResponseMapper.toPostResponse still does post.images.map() without null-check
-    await expect(handler.execute(query)).rejects.toThrow();
+    await expect(handler.execute(query)).resolves.toMatchObject({ posts: [{ images: [] }] });
   });
 
   it('should propagate DomainException when gRPC call fails', async () => {

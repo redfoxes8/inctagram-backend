@@ -94,6 +94,9 @@ export { type Empty } from './generated/google/protobuf/empty';
 export { type Timestamp } from './generated/google/protobuf/timestamp';
 
 export {
+  type ExportPaymentUserProfilesRequest,
+  type ExportPaymentUserProfilesResponse,
+  type PaymentUserProfileSnapshot as PaymentUserProfileGrpcSnapshot,
   type GetUserByIdRequest,
   type GetUserByIdResponse,
   type GetNotificationRecipientContextRequest,
@@ -117,3 +120,24 @@ export * from './events/payment-succeeded.event';
 export * from './events/payment-failed.event';
 export * from './events/payment-integration-events-v1.event';
 export * from './events/notification-events-v1.event';
+export {
+  MAX_PAYMENT_PROFILE_VERSION,
+  PaymentUserProfileContractError,
+  normalizePaymentUserProfileSnapshot,
+  parsePaymentProfileVersion,
+  type PaymentUserProfileSnapshot,
+} from './events/payment-user-profile-snapshot';
+export {
+  PAYMENT_USER_PROFILE_CHANGED_EVENT_TYPE,
+  PAYMENT_USER_PROFILE_CHANGED_ROUTING_KEY,
+  PAYMENT_USER_PROFILE_SCHEMA_VERSION,
+  parsePaymentUserProfileChangedV1,
+  type PaymentUserProfileChangedV1,
+} from './events/payment-user-profile-changed-v1.event';
+
+export {
+  normalizePaymentProfileExportPage,
+  validatePaymentProfileExportRequest,
+  type PaymentProfileExportRequest,
+  type PaymentProfileExportPage,
+} from './events/payment-user-profile-export';

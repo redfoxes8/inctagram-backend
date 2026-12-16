@@ -12,11 +12,21 @@ enum AccountType {
   BUSINESS
 }
 
+enum UserBanReasonCode {
+  BAD_BEHAVIOR
+  ADVERTISING_PLACEMENT
+  ANOTHER_REASON
+}
+
 model User {
   id                String             @id @default(uuid())
   email             String             @unique
   passwordHash      String?  
   isConfirmed       Boolean            @default(false)
+  isBanned          Boolean            @default(false)
+  paymentProfileVersion BigInt         @default(0)
+  banReasonCode     UserBanReasonCode?
+  banReasonText     String?
 
   accountType       AccountType        @default(PERSONAL)
   
@@ -28,8 +38,40 @@ model User {
   passwordRecovery  PasswordRecovery?
   oauthAccounts     OAuthAccount[]
   profile           Profile?
+  followers         Follow[]           @relation("FollowTarget")
+  following         Follow[]           @relation("FollowActor")
 
   @@index([email])
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("FollowActor", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("FollowTarget", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followerId, createdAt(sort: Desc), followingId(sort: Desc)], map: "Follow_following_page_idx")
+  @@index([followingId, createdAt(sort: Desc), followerId(sort: Desc)], map: "Follow_followers_page_idx")
+}
+
+// Dedicated profile sync obligation; no FK to User and no startup worker in P1a.
+model PaymentUserProfileOutbox {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String
+  sourceVersion BigInt
+  payload       Json     @db.JsonB
+  createdAt     DateTime @default(now())
+  attempts      Int      @default(0)
+  availableAt   DateTime @default(now())
+  leaseId       String?  @db.Uuid
+  leaseUntil    DateTime?
+  publishedAt   DateTime?
+  lastErrorCode String?
+
+  @@unique([userId, sourceVersion])
+  @@index([publishedAt, availableAt])
 }
 
 model Profile {
@@ -67,6 +109,71 @@ model Session {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model AdminSession {
+  id                String    @id @default(uuid())
+  tokenHash         String    @unique @db.Char(64)
+  createdAt         DateTime
+  lastSeenAt        DateTime
+  idleExpiresAt     DateTime
+  absoluteExpiresAt DateTime
+  revokedAt         DateTime?
+}
+
+// Dedicated revoke obligation: the legacy avatar relay cannot consume these records.
+model UserAccessRevokeOutbox {
+  id            String    @id @default(uuid())
+  userId        String
+  sessionIds    String[]
+  createdAt     DateTime  @default(now())
+  availableAt   DateTime  @default(now())
+  leaseId       String?
+  leaseUntil    DateTime?
+  attempts      Int       @default(0)
+  publishedAt   DateTime?
+  lastErrorCode String?
+
+  @@index([publishedAt, availableAt])
+}
+
+enum AdminUserAction {
+  BLOCK
+  UNBLOCK
+  DELETE
+}
+
+enum AdminUserActionOutcome {
+  BLOCKED
+  ALREADY_BLOCKED
+  USER_DELETED
+  NOT_FOUND
+  UNBLOCKED
+  ALREADY_ACTIVE
+  DELETED
+  ALREADY_DELETED
+}
+
+// Historical identifiers intentionally have no FK: NOT_FOUND and session cleanup remain auditable.
+model AdminUserActionAudit {
+  id             String                 @id @default(uuid())
+  action         AdminUserAction
+  targetUserId   String
+  outcome        AdminUserActionOutcome
+  occurredAt     DateTime
+  adminSessionId String
+  // Historical snapshot, independent of the current User reason.
+  banReasonCode  UserBanReasonCode?
+  banReasonText  String?
+}
+
+// Bounded sliding-window timestamps, shared by all Gateway instances.
+model AdminLoginRateLimit {
+  keyHash   String     @id @db.Char(64)
+  attempts  DateTime[]
+  updatedAt DateTime   @updatedAt
+
+  @@index([updatedAt])
 }
 
 model EmailConfirmation {

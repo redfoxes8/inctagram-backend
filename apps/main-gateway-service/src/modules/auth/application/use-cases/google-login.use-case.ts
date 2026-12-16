@@ -7,7 +7,7 @@ import {
 import { IUsersRepository } from '../../../users/domain/interfaces/users.repository.interface';
 import { IJwtService, AuthTokens, TokenPayload } from '../interfaces/jwt.service.interface';
 import { ISessionsRepository } from '../../../sessions/domain/interfaces/sessions.repository.interface';
-import { PrismaService } from '../../../../core/prisma/prisma.service';
+import { ITransactionManager } from '../../../../common/interfaces/transaction-manager.interface';
 import { DomainException } from '../../../../../../../libs/common/src/exceptions/domain-exception';
 import { DomainExceptionCode } from '../../../../../../../libs/common/src/exceptions/domain-exception-codes';
 import { UserEntity } from '../../../users/domain/user.entity';
@@ -16,6 +16,8 @@ import { SessionEntity } from '../../../sessions/domain/session.entity';
 import { LoginMetadata } from './login.use-case';
 import { ProfileEntity } from '../../../users/domain/profile.entity';
 import { IProfileRepository } from '../../../users/domain/interfaces/user-profile.repository.interface';
+import { UserAccessStateQuery } from '../../../users/domain/interfaces/user-access-state.query';
+import { UserAccessState } from '../../../../../../../libs/common/types/user-access-state';
 
 export class GoogleLoginCommand {
   constructor(
@@ -34,8 +36,9 @@ export class GoogleLoginUseCase implements ICommandHandler<GoogleLoginCommand, A
     private readonly usersRepository: IUsersRepository,
     private readonly sessionsRepository: ISessionsRepository,
     private readonly jwtService: IJwtService,
-    private readonly prisma: PrismaService,
+    private readonly transactions: ITransactionManager,
     private readonly profileRepository: IProfileRepository,
+    private readonly accessState: UserAccessStateQuery,
   ) {}
 
   async execute(command: GoogleLoginCommand): Promise<AuthTokens> {
@@ -58,6 +61,19 @@ export class GoogleLoginUseCase implements ICommandHandler<GoogleLoginCommand, A
     // Step C: Lookup in OAuthAccountRepository
     const oauthAccount: OAuthAccountData | null =
       await this.oauthAccountsRepository.findByProviderId('google', googleProfile.sub);
+    const state = oauthAccount
+      ? await this.accessState.findByUserId({ userId: oauthAccount.userId })
+      : await this.accessState.findByEmail({ email: googleProfile.email });
+    if (
+      state === UserAccessState.Blocked ||
+      state === UserAccessState.Deleted ||
+      (oauthAccount && state === null)
+    ) {
+      throw new DomainException({
+        code: DomainExceptionCode.Unauthorized,
+        message: 'Unauthorized',
+      });
+    }
     let userId: string;
 
     if (oauthAccount) {
@@ -83,7 +99,7 @@ export class GoogleLoginUseCase implements ICommandHandler<GoogleLoginCommand, A
         });
       } else {
         // Step E: New User (with Transaction)
-        userId = await this.prisma.$transaction(async (tx): Promise<string> => {
+        userId = await this.transactions.execute(async (tx): Promise<string> => {
           // Generate unique username
           const finalUsername: string = await this.generateUniqueUsername(
             username || googleProfile.email.split('@')[0],

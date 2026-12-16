@@ -4,31 +4,66 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
+  provider = "postgresql"
 }
 
 model Post {
-  id          String      @id @default(uuid()) @db.Uuid
-  ownerId     String      @db.Uuid
-  description String      @db.VarChar(500)
-  
-  images      PostImage[]
-  
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-  deletedAt   DateTime?
+  id          String @id @default(uuid()) @db.Uuid
+  ownerId     String @db.Uuid
+  description String @db.VarChar(500)
+
+  images PostImage[]
+  comments Comment[]
+  likes    PostLike[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   @@index([ownerId])
   @@index([createdAt])
 }
 
+model Comment {
+  id              String   @id @default(uuid()) @db.Uuid
+  postId          String   @db.Uuid
+  parentCommentId String?  @db.Uuid
+  authorId        String
+  text            String
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  post            Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent          Comment? @relation("CommentReplies", fields: [postId, parentCommentId], references: [postId, id], onDelete: Cascade)
+  replies         Comment[] @relation("CommentReplies")
+  likes           CommentLike[]
+
+  @@unique([postId, id])
+  @@index([postId, parentCommentId])
+  @@index([postId, createdAt(sort: Desc), id(sort: Desc)], map: "Comment_post_page_idx")
+}
+
+model PostLike {
+  postId String @db.Uuid
+  userId String
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+}
+
+model CommentLike {
+  commentId String  @db.Uuid
+  userId    String
+  comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+}
+
 model PostImage {
-  id        String   @id @default(uuid()) @db.Uuid
-  postId    String   @db.Uuid
-  fileId    String   @db.Uuid
-  order     Int
-  
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  id     String @id @default(uuid()) @db.Uuid
+  postId String @db.Uuid
+  fileId String @db.Uuid
+  order  Int
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([postId, fileId])
   @@index([postId])
@@ -41,12 +76,68 @@ enum OutboxStatus {
 }
 
 model OutboxEvent {
-  id         String      @id @default(uuid()) @db.Uuid
-  type       String
-  payload    Json
-  status     OutboxStatus @default(PENDING)
-  createdAt  DateTime     @default(now())
+  id          String       @id @default(uuid()) @db.Uuid
+  type        String
+  payload     Json
+  status      OutboxStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
   processedAt DateTime?
 
   @@index([status, createdAt])
+}
+
+model PostPublishedOutbox {
+  id            String    @id @db.Uuid
+  postId        String    @db.Uuid
+  payload       Json
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  availableAt   DateTime  @default(now()) @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  leaseId       String?   @db.Uuid
+  leaseUntil    DateTime? @db.Timestamptz(3)
+  publishedAt   DateTime? @db.Timestamptz(3)
+  lastErrorCode String?   @db.VarChar(64)
+}
+
+model PostAdminUserProfile {
+  userId        String  @id @map("user_id")
+  sourceVersion BigInt  @map("source_version")
+  username      String?
+  profileExists Boolean @map("profile_exists")
+  isDeleted     Boolean @map("is_deleted")
+  isBanned      Boolean? @map("is_banned")
+
+  @@map("post_admin_user_profile")
+}
+
+model PostAdminUserProjectionSync {
+  id                       String                       @id @default("post-user-profile-v1")
+  phase                    PostAdminUserProjectionPhase @default(NOT_READY)
+  mode                     PostAdminUserProjectionMode  @default(IDLE)
+  passId                   String?                      @map("pass_id") @db.Uuid
+  upperUserId              String?                      @map("upper_user_id")
+  cursor                   String?
+  sourceEmpty              Boolean                      @default(false) @map("source_empty")
+  lastBatchAt              DateTime?                    @map("last_batch_at") @db.Timestamptz(3)
+  lastCompletedAt          DateTime?                    @map("last_completed_at") @db.Timestamptz(3)
+  nextRunAt                DateTime                     @default(now()) @map("next_run_at") @db.Timestamptz(3)
+  sourceWritersConfirmedAt DateTime?                    @map("source_writers_confirmed_at") @db.Timestamptz(3)
+  sourceDeploymentRevision String?                      @map("source_deployment_revision")
+  leaseOwner               String?                      @map("lease_owner") @db.Uuid
+  leaseUntil               DateTime?                    @map("lease_until") @db.Timestamptz(3)
+  leaseGeneration          BigInt                       @default(0) @map("lease_generation")
+
+  @@map("post_admin_user_projection_sync")
+}
+
+enum PostAdminUserProjectionPhase {
+  NOT_READY
+  LOADING
+  READY
+}
+
+enum PostAdminUserProjectionMode {
+  IDLE
+  BOOTSTRAP
+  RECONCILE
 }

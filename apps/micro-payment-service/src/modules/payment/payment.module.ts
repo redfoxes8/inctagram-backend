@@ -1,4 +1,17 @@
+import { ISuperadminPaymentsQueryPort } from './application/ports/superadmin-payments-query.port';
+import { GetSuperadminPaymentsPageHandler } from './application/queries/get-superadmin-payments-page.query';
+import { SuperadminPaymentsQueryRepository } from './infrastructure/repositories/superadmin-payments.query-repository';
+import {
+  IPaymentProfileExportClient,
+  IProjectionBootstrapRepository,
+  IProjectionConsumerState,
+} from './application/ports/payment-profile-bootstrap.port';
+import { PaymentProfileBootstrapService } from './application/services/payment-profile-bootstrap.service';
+import { PaymentProfileExportClient } from './infrastructure/grpc/payment-profile-export.client';
+import { ProjectionBootstrapRepository } from './infrastructure/repositories/projection-bootstrap.repository';
+import { PaymentProfileBootstrapWorker } from './infrastructure/schedulers/payment-profile-bootstrap.worker';
 import { Module } from '@nestjs/common';
+import { PaymentUserProfileConsumer } from './infrastructure/messaging/payment-user-profile.consumer';
 import { CqrsModule } from '@nestjs/cqrs';
 import { PaymentConfig } from '../../core/payment.config';
 import { PaymentGrpcController } from './api/grpc/payment-grpc.controller';
@@ -82,6 +95,8 @@ const repositories = [
 ];
 
 const queries = [
+  GetSuperadminPaymentsPageHandler,
+  { provide: ISuperadminPaymentsQueryPort, useClass: SuperadminPaymentsQueryRepository },
   PaymentQueryRepository,
   { provide: ISubscriptionQueryPort, useExisting: PaymentQueryRepository },
   { provide: IPaymentHistoryQueryPort, useExisting: PaymentQueryRepository },
@@ -159,6 +174,12 @@ const subscriptionReminderFoundation = [
 @Module({
   imports: [CqrsModule],
   providers: [
+    PaymentUserProfileConsumer,
+    { provide: IProjectionConsumerState, useExisting: PaymentUserProfileConsumer },
+    { provide: IPaymentProfileExportClient, useClass: PaymentProfileExportClient },
+    { provide: IProjectionBootstrapRepository, useClass: ProjectionBootstrapRepository },
+    PaymentProfileBootstrapService,
+    PaymentProfileBootstrapWorker,
     ...repositories,
     ...queries,
     ...providerStrategies,

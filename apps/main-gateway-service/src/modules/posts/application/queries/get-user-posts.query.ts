@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
+import type { GetPostsByUserIdResponse } from '@inctagram/contracts/generated/post';
 
 import { GetFeedQueryDto } from '../../api/dto/get-feed-query.dto';
 import { GetFeedResponseDto } from '../../api/dto/post-response.dto';
@@ -8,6 +9,7 @@ import { PostGrpcClient } from '../../infrastructure/post-grpc.client';
 
 type GetUserPostsParams = {
   userId: string;
+  viewerId?: string;
   query: GetFeedQueryDto;
 };
 
@@ -22,7 +24,7 @@ export class GetUserPostsHandler implements IQueryHandler<GetUserPostsQuery, Get
   constructor(private readonly postGrpcClient: PostGrpcClient) {}
 
   async execute(query: GetUserPostsQuery): Promise<GetFeedResponseDto> {
-    const { userId, query: queryDto } = query.params;
+    const { userId, viewerId, query: queryDto } = query.params;
     const { cursor, pageSize } = queryDto;
     const startTime = Date.now();
 
@@ -30,12 +32,13 @@ export class GetUserPostsHandler implements IQueryHandler<GetUserPostsQuery, Get
       `GetUserPostsQueryHandler started: userId=${userId}, cursor=${cursor}, pageSize=${pageSize}`,
     );
 
-    let response;
+    let response: GetPostsByUserIdResponse;
     try {
       response = await this.postGrpcClient.getPostsByUserId({
         ownerId: userId,
         cursor,
         pageSize: pageSize ?? 8,
+        viewerId,
       });
     } catch (error: unknown) {
       const elapsed = Date.now() - startTime;

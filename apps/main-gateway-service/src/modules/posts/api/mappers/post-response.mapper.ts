@@ -11,6 +11,7 @@ import {
   CreatePostResponseDto,
   GetFeedResponseDto,
   PostResponseDto,
+  PostWriteResponseDto,
 } from '../dto/post-response.dto';
 
 import { PostViewType } from '../dto/get-latest.dto';
@@ -30,13 +31,13 @@ export class PostResponseMapper {
     }
 
     return {
-      post: this.toPostResponse(response.post),
+      post: this.toPostWriteResponse(response.post),
     };
   }
 
   static toFeedResponse(response: GetPostsByUserIdResponse): GetFeedResponseDto {
     return {
-      posts: response.posts?.map((post) => this.toPostResponse(post)) ?? [],
+      posts: response.posts?.map((post) => this.toPostReadResponse(post)) ?? [],
       nextCursor: response.nextCursor,
       hasMore: response.hasMore ?? false,
     };
@@ -49,10 +50,18 @@ export class PostResponseMapper {
         message: 'Post not found',
       });
     }
-    return this.toPostResponse(response.post);
+    return this.toPostReadResponse(response.post);
   }
 
-  private static toPostResponse(post: Post): PostResponseDto {
+  private static toPostReadResponse(post: Post): PostResponseDto {
+    return {
+      ...this.toPostWriteResponse(post),
+      likesCount: post.likesCount ?? 0,
+      ...(post.isLiked === undefined ? {} : { isLiked: post.isLiked }),
+    };
+  }
+
+  static toPostWriteResponse(post: Post): PostWriteResponseDto {
     return {
       id: post.id,
       ownerId: post.ownerId,
@@ -80,6 +89,8 @@ export class PostResponseMapper {
         images: post.images,
         createdAt: this.timestampToDate(post.createdAt),
         updatedAt: this.timestampToDate(post.updatedAt),
+        likesCount: post.likesCount ?? 0,
+        ...(post.isLiked === undefined ? {} : { isLiked: post.isLiked }),
       };
     });
   }

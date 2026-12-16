@@ -1,5 +1,5 @@
 import { PostGrpcClient } from './post-grpc.client';
-import { GetLatestPostsQueryDto, PostViewType } from '../api/dto/get-latest.dto';
+import { type GetLatestPostsInput, PostViewType } from '../api/dto/get-latest.dto';
 import { PostRequestMapper } from '../api/mappers/post-request.mapper';
 import { PostResponseMapper } from '../api/mappers/post-response.mapper';
 import {
@@ -16,7 +16,7 @@ import { IPostGrpcAdapter } from './interfaces/post-grpc-adapter.interface';
 export class PostGrpcAdapter implements IPostGrpcAdapter {
   constructor(private readonly postGrpcClient: PostGrpcClient) {}
 
-  async getLatestPosts(dto: GetLatestPostsQueryDto): Promise<PostViewType[] | null> {
+  async getLatestPosts(dto: GetLatestPostsInput): Promise<PostViewType[] | null> {
     const request: GetLatestPostsRequest = PostRequestMapper.toGetLatestPosts({
       query: dto,
     });

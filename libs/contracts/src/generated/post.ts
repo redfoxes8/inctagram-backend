@@ -5,12 +5,21 @@
 // source: post.proto
 
 /* eslint-disable */
-import type { Metadata } from "@grpc/grpc-js";
-import { GrpcMethod, GrpcStreamMethod } from "@nestjs/microservices";
-import { Observable } from "rxjs";
-import { Timestamp } from "./google/protobuf/timestamp";
+import type { Metadata } from '@grpc/grpc-js';
+import { GrpcMethod, GrpcStreamMethod } from '@nestjs/microservices';
+import { Observable } from 'rxjs';
+import { Timestamp } from './google/protobuf/timestamp';
 
-export const protobufPackage = "inctagram.post.v1";
+export const protobufPackage = 'inctagram.post.v1';
+
+export enum SuperadminPostPublishedOutcome {
+  SUPERADMIN_POST_PUBLISHED_OUTCOME_UNSPECIFIED = 0,
+  SUPERADMIN_POST_PUBLISHED_OUTCOME_FOUND = 1,
+  SUPERADMIN_POST_PUBLISHED_OUTCOME_NOT_FOUND = 2,
+  SUPERADMIN_POST_PUBLISHED_OUTCOME_FILTERED = 3,
+  SUPERADMIN_POST_PUBLISHED_OUTCOME_UNRESOLVED_AUTHOR = 4,
+  UNRECOGNIZED = -1,
+}
 
 export interface PostImage {
   id: string;
@@ -27,6 +36,9 @@ export interface Post {
   images: PostImage[];
   createdAt: Timestamp | undefined;
   updatedAt: Timestamp | undefined;
+  likesCount?: number | undefined;
+  isLiked?: boolean | undefined;
+  commentsCount?: number | undefined;
 }
 
 export interface CreatePostRequest {
@@ -62,6 +74,7 @@ export interface GetPostsByUserIdRequest {
   ownerId: string;
   cursor?: string | undefined;
   pageSize: number;
+  viewerId?: string | undefined;
 }
 
 export interface GetPostsByUserIdResponse {
@@ -70,8 +83,22 @@ export interface GetPostsByUserIdResponse {
   hasMore: boolean;
 }
 
+export interface GetFollowingFeedRequest {
+  viewerId: string;
+  authorIds: string[];
+  cursor?: string | undefined;
+  pageSize?: number | undefined;
+}
+
+export interface GetFollowingFeedResponse {
+  posts: Post[];
+  nextCursor?: string | undefined;
+  hasMore: boolean;
+}
+
 export interface GetLatestPostsRequest {
   limit: number;
+  viewerId?: string | undefined;
 }
 
 export interface GetLatestPostsResponse {
@@ -96,24 +123,191 @@ export interface GetPostsCountByUserIdResponse {
 
 export interface GetPostByIdRequest {
   postId: string;
+  viewerId?: string | undefined;
 }
 
 export interface GetPostByIdResponse {
   post: Post | undefined;
 }
 
-export const INCTAGRAM_POST_V1_PACKAGE_NAME = "inctagram.post.v1";
+export interface PostComment {
+  id: string;
+  postId: string;
+  authorId: string;
+  parentCommentId?: string | undefined;
+  text: string;
+  createdAt: string;
+  authorUsername?: string | undefined;
+  likesCount?: number | undefined;
+  isLiked?: boolean | undefined;
+}
+
+export interface CreatePostCommentRequest {
+  postId: string;
+  authorId: string;
+  text: string;
+  parentCommentId?: string | undefined;
+}
+
+export interface ListPostCommentsRequest {
+  postId: string;
+  viewerId: string;
+  cursor?: string | undefined;
+  pageSize?: number | undefined;
+}
+
+export interface ListPostCommentsResponse {
+  items: PostComment[];
+  commentsCount: number;
+  nextCursor?: string | undefined;
+}
+
+export interface SetPostLikeRequest {
+  postId: string;
+  userId: string;
+  isLiked: boolean;
+}
+
+export interface SetCommentLikeRequest {
+  postId: string;
+  commentId: string;
+  userId: string;
+  isLiked: boolean;
+}
+
+export interface SetLikeResponse {
+  likesCount: number;
+  isLiked: boolean;
+}
+
+export interface GetSuperadminUserPhotosRequest {
+  userId: string;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+}
+
+export interface SuperadminUserPhotoView {
+  imageId: string;
+  postId: string;
+  url?: string | undefined;
+}
+
+export interface GetSuperadminUserPhotosResponse {
+  items: SuperadminUserPhotoView[];
+  totalCount?: number | undefined;
+  page?: number | undefined;
+  pageSize?: number | undefined;
+  pagesCount?: number | undefined;
+  hasNextPage?: boolean | undefined;
+}
+
+export interface SuperadminPostAuthorSnapshot {
+  userId: string;
+  sourceVersion: string;
+  username?: string | undefined;
+  profileExists?: boolean | undefined;
+  isDeleted?: boolean | undefined;
+}
+
+export interface SuperadminPostImageView {
+  fileId: string;
+  url?: string | undefined;
+  order?: number | undefined;
+}
+
+export interface SuperadminPostView {
+  postId: string;
+  userId: string;
+  username?: string | undefined;
+  description?: string | undefined;
+  /** Canonical persisted UTC milliseconds; no Timestamp/loader.longs conversion. */
+  publishedAt: string;
+  images: SuperadminPostImageView[];
+  userSnapshot?: SuperadminPostAuthorSnapshot | undefined;
+}
+
+export interface GetSuperadminPostsPageRequest {
+  first?: number | undefined;
+  after?: string | undefined;
+  searchUsername?: string | undefined;
+}
+
+export interface SuperadminPostsPageInfo {
+  endCursor?: string | undefined;
+  hasNextPage?: boolean | undefined;
+}
+
+export interface GetSuperadminPostsPageResponse {
+  items: SuperadminPostView[];
+  pageInfo: SuperadminPostsPageInfo | undefined;
+}
+
+export interface GetSuperadminPostPublishedViewRequest {
+  postId: string;
+  searchUsername?: string | undefined;
+  authorMissingConfirmed: boolean;
+  authorUserId?: string | undefined;
+}
+
+export interface GetSuperadminPostPublishedViewResponse {
+  outcome: SuperadminPostPublishedOutcome;
+  post?: SuperadminPostView | undefined;
+  postId?: string | undefined;
+  authorUserId?: string | undefined;
+}
+
+export const INCTAGRAM_POST_V1_PACKAGE_NAME = 'inctagram.post.v1';
 
 export interface PostServiceClient {
+  getFollowingFeed(
+    request: GetFollowingFeedRequest,
+    metadata?: Metadata,
+  ): Observable<GetFollowingFeedResponse>;
+
+  setPostLike(request: SetPostLikeRequest, metadata?: Metadata): Observable<SetLikeResponse>;
+
+  setCommentLike(request: SetCommentLikeRequest, metadata?: Metadata): Observable<SetLikeResponse>;
+
+  createPostComment(
+    request: CreatePostCommentRequest,
+    metadata?: Metadata,
+  ): Observable<PostComment>;
+
+  listPostComments(
+    request: ListPostCommentsRequest,
+    metadata?: Metadata,
+  ): Observable<ListPostCommentsResponse>;
+
+  getSuperadminUserPhotos(
+    request: GetSuperadminUserPhotosRequest,
+    metadata?: Metadata,
+  ): Observable<GetSuperadminUserPhotosResponse>;
+
+  getSuperadminPostsPage(
+    request: GetSuperadminPostsPageRequest,
+    metadata?: Metadata,
+  ): Observable<GetSuperadminPostsPageResponse>;
+
+  getSuperadminPostPublishedView(
+    request: GetSuperadminPostPublishedViewRequest,
+    metadata?: Metadata,
+  ): Observable<GetSuperadminPostPublishedViewResponse>;
+
   createPost(request: CreatePostRequest, metadata?: Metadata): Observable<CreatePostResponse>;
 
   updatePost(request: UpdatePostRequest, metadata?: Metadata): Observable<UpdatePostResponse>;
 
   deletePost(request: DeletePostRequest, metadata?: Metadata): Observable<DeletePostResponse>;
 
-  getPostsByUserId(request: GetPostsByUserIdRequest, metadata?: Metadata): Observable<GetPostsByUserIdResponse>;
+  getPostsByUserId(
+    request: GetPostsByUserIdRequest,
+    metadata?: Metadata,
+  ): Observable<GetPostsByUserIdResponse>;
 
-  getLatestPosts(request: GetLatestPostsRequest, metadata?: Metadata): Observable<GetLatestPostsResponse>;
+  getLatestPosts(
+    request: GetLatestPostsRequest,
+    metadata?: Metadata,
+  ): Observable<GetLatestPostsResponse>;
 
   ping(request: PingRequest, metadata?: Metadata): Observable<PingResponse>;
 
@@ -126,6 +320,61 @@ export interface PostServiceClient {
 }
 
 export interface PostServiceController {
+  getFollowingFeed(
+    request: GetFollowingFeedRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<GetFollowingFeedResponse>
+    | Observable<GetFollowingFeedResponse>
+    | GetFollowingFeedResponse;
+
+  setPostLike(
+    request: SetPostLikeRequest,
+    metadata?: Metadata,
+  ): Promise<SetLikeResponse> | Observable<SetLikeResponse> | SetLikeResponse;
+
+  setCommentLike(
+    request: SetCommentLikeRequest,
+    metadata?: Metadata,
+  ): Promise<SetLikeResponse> | Observable<SetLikeResponse> | SetLikeResponse;
+
+  createPostComment(
+    request: CreatePostCommentRequest,
+    metadata?: Metadata,
+  ): Promise<PostComment> | Observable<PostComment> | PostComment;
+
+  listPostComments(
+    request: ListPostCommentsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListPostCommentsResponse>
+    | Observable<ListPostCommentsResponse>
+    | ListPostCommentsResponse;
+
+  getSuperadminUserPhotos(
+    request: GetSuperadminUserPhotosRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<GetSuperadminUserPhotosResponse>
+    | Observable<GetSuperadminUserPhotosResponse>
+    | GetSuperadminUserPhotosResponse;
+
+  getSuperadminPostsPage(
+    request: GetSuperadminPostsPageRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<GetSuperadminPostsPageResponse>
+    | Observable<GetSuperadminPostsPageResponse>
+    | GetSuperadminPostsPageResponse;
+
+  getSuperadminPostPublishedView(
+    request: GetSuperadminPostPublishedViewRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<GetSuperadminPostPublishedViewResponse>
+    | Observable<GetSuperadminPostPublishedViewResponse>
+    | GetSuperadminPostPublishedViewResponse;
+
   createPost(
     request: CreatePostRequest,
     metadata?: Metadata,
@@ -144,19 +393,28 @@ export interface PostServiceController {
   getPostsByUserId(
     request: GetPostsByUserIdRequest,
     metadata?: Metadata,
-  ): Promise<GetPostsByUserIdResponse> | Observable<GetPostsByUserIdResponse> | GetPostsByUserIdResponse;
+  ):
+    | Promise<GetPostsByUserIdResponse>
+    | Observable<GetPostsByUserIdResponse>
+    | GetPostsByUserIdResponse;
 
   getLatestPosts(
     request: GetLatestPostsRequest,
     metadata?: Metadata,
   ): Promise<GetLatestPostsResponse> | Observable<GetLatestPostsResponse> | GetLatestPostsResponse;
 
-  ping(request: PingRequest, metadata?: Metadata): Promise<PingResponse> | Observable<PingResponse> | PingResponse;
+  ping(
+    request: PingRequest,
+    metadata?: Metadata,
+  ): Promise<PingResponse> | Observable<PingResponse> | PingResponse;
 
   getPostsCountByUserId(
     request: GetPostsCountByUserIdRequest,
     metadata?: Metadata,
-  ): Promise<GetPostsCountByUserIdResponse> | Observable<GetPostsCountByUserIdResponse> | GetPostsCountByUserIdResponse;
+  ):
+    | Promise<GetPostsCountByUserIdResponse>
+    | Observable<GetPostsCountByUserIdResponse>
+    | GetPostsCountByUserIdResponse;
 
   getPostById(
     request: GetPostByIdRequest,
@@ -167,25 +425,33 @@ export interface PostServiceController {
 export function PostServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
-      "createPost",
-      "updatePost",
-      "deletePost",
-      "getPostsByUserId",
-      "getLatestPosts",
-      "ping",
-      "getPostsCountByUserId",
-      "getPostById",
+      'getFollowingFeed',
+      'setPostLike',
+      'setCommentLike',
+      'createPostComment',
+      'listPostComments',
+      'getSuperadminUserPhotos',
+      'getSuperadminPostsPage',
+      'getSuperadminPostPublishedView',
+      'createPost',
+      'updatePost',
+      'deletePost',
+      'getPostsByUserId',
+      'getLatestPosts',
+      'ping',
+      'getPostsCountByUserId',
+      'getPostById',
     ];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
-      GrpcMethod("PostService", method)(constructor.prototype[method], method, descriptor);
+      GrpcMethod('PostService', method)(constructor.prototype[method], method, descriptor);
     }
     const grpcStreamMethods: string[] = [];
     for (const method of grpcStreamMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
-      GrpcStreamMethod("PostService", method)(constructor.prototype[method], method, descriptor);
+      GrpcStreamMethod('PostService', method)(constructor.prototype[method], method, descriptor);
     }
   };
 }
 
-export const POST_SERVICE_NAME = "PostService";
+export const POST_SERVICE_NAME = 'PostService';
