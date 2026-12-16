@@ -15,16 +15,22 @@ import {
 import {
   INCTAGRAM_USER_V1_PACKAGE_NAME,
   USER_SERVICE_NAME,
+  type ExportPaymentUserProfilesResponse,
   type UserServiceClient,
 } from '../../../../../../../libs/contracts/src/generated/user';
+import { PostProfileSyncLogger } from '../../application/utils/post-profile-sync-logger';
 
 @Injectable()
 export class PostProfileExportClient extends PostProfileExport implements OnModuleDestroy {
+  private static unconfirmedRevisionProbeStarted = false;
+  private readonly logger = new PostProfileSyncLogger(PostProfileExportClient.name);
   private readonly client: (ClientGrpc & { close(): void }) | null;
   private readonly service: UserServiceClient | null;
+  private readonly gatewayAddress: string | null;
 
   constructor(config: PostConfig) {
     super();
+    this.gatewayAddress = config.gatewayUserServiceGrpcUrl;
     if (!config.userProjectionSyncEnabled) {
       this.client = null;
       this.service = null;
@@ -41,6 +47,13 @@ export class PostProfileExportClient extends PostProfileExport implements OnModu
     this.service = this.client.getService<UserServiceClient>(USER_SERVICE_NAME);
   }
 
+  probeUnconfirmedGatewayRevision(): void {
+    if (!this.service || PostProfileExportClient.unconfirmedRevisionProbeStarted) return;
+    // Multiple Nest application contexts in this process share this guard.
+    PostProfileExportClient.unconfirmedRevisionProbeStarted = true;
+    void this.runUnconfirmedRevisionProbe(this.service);
+  }
+
   async exportPage(request: PaymentProfileExportRequest): Promise<PostProfileExportResult> {
     if (!this.service) {
       return {
@@ -55,12 +68,7 @@ export class PostProfileExportClient extends PostProfileExport implements OnModu
     try {
       validatePaymentProfileExportRequest(request);
       rpcStarted = true;
-      // RxJS timeout unsubscribes/cancels the unary call; it is not a propagated gRPC deadline.
-      const response = await firstValueFrom(
-        this.service
-          .exportPaymentUserProfiles({ ...request, includeModeration: true })
-          .pipe(timeout({ first: 5000 })),
-      );
+      const response = await this.requestPage({ service: this.service, request });
       responseReceived = true;
       const page = normalizePaymentProfileExportPage({
         request,
@@ -80,20 +88,60 @@ export class PostProfileExportClient extends PostProfileExport implements OnModu
       if (rpcStarted && !responseReceived) {
         reason =
           error instanceof Error && error.name === 'TimeoutError' ? 'CLIENT_TIMEOUT' : 'GRPC_ERROR';
-        if (
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          typeof error.code === 'number' &&
-          Number.isInteger(error.code) &&
-          error.code >= 0 &&
-          error.code <= 16
-        ) {
-          grpcStatus = error.code;
-        }
+        grpcStatus = this.grpcStatus(error);
       }
       return { outcome: 'UNAVAILABLE', unimplemented: grpcStatus === 12, grpcStatus, reason };
     }
+  }
+
+  private async runUnconfirmedRevisionProbe(service: UserServiceClient): Promise<void> {
+    const event = 'post.profile.bootstrap.gateway_probe';
+    try {
+      const response = await this.requestPage({ service, request: { limit: 1 } });
+      const sample = response.items?.[0];
+      this.logger.log(event, {
+        gatewayAddress: this.gatewayAddress,
+        grpcStatus: 0,
+        isBannedPresent: sample ? typeof sample.isBanned === 'boolean' : null,
+      });
+    } catch (error: unknown) {
+      this.logger.warn(
+        event,
+        error instanceof Error && error.name === 'TimeoutError' ? 'CLIENT_TIMEOUT' : 'GRPC_ERROR',
+        {
+          gatewayAddress: this.gatewayAddress,
+          grpcStatus: this.grpcStatus(error),
+          isBannedPresent: null,
+        },
+      );
+    }
+  }
+
+  private requestPage(input: {
+    service: UserServiceClient;
+    request: PaymentProfileExportRequest;
+  }): Promise<ExportPaymentUserProfilesResponse> {
+    // RxJS timeout unsubscribes/cancels the unary call; it is not a propagated gRPC deadline.
+    return firstValueFrom(
+      input.service
+        .exportPaymentUserProfiles({ ...input.request, includeModeration: true })
+        .pipe(timeout({ first: 5000 })),
+    );
+  }
+
+  private grpcStatus(error: unknown): number | null {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'number' &&
+      Number.isInteger(error.code) &&
+      error.code >= 0 &&
+      error.code <= 16
+    ) {
+      return error.code;
+    }
+    return null;
   }
 
   onModuleDestroy(): void {

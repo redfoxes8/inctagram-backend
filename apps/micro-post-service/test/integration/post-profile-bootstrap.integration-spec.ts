@@ -192,8 +192,43 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
   });
 
   it('does not start without marker/consumer; completes empty source and schedules daily reconciliation', async () => {
-    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-    await bootstrap().runOnce();
+    await source();
+    const exportPage = jest.spyOn(PaymentProfileExportQueryRepository.prototype, 'exportPage');
+    const log = jest.spyOn(Logger.prototype, 'log');
+    const probeLogged = new Promise<void>((resolve) => {
+      log.mockImplementation((entry: unknown): void => {
+        if (
+          typeof entry === 'object' &&
+          entry !== null &&
+          'event' in entry &&
+          entry.event === 'post.profile.bootstrap.gateway_probe'
+        ) {
+          resolve();
+        }
+      });
+    });
+    const secondClient = new PostProfileExportClient(config());
+    try {
+      const runner = bootstrap();
+      const secondRunner = bootstrap(secondClient);
+      await Promise.all([runner.runOnce(), secondRunner.runOnce()]);
+      await probeLogged;
+      await secondRunner.runOnce();
+      expect(exportPage).toHaveBeenCalledTimes(1);
+      expect(exportPage).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 1, includeModeration: true }),
+      );
+      expect(log).toHaveBeenCalledWith({
+        event: 'post.profile.bootstrap.gateway_probe',
+        replica: expect.any(String),
+        gatewayAddress: address,
+        grpcStatus: 0,
+        isBannedPresent: true,
+      });
+      expect(await post.postAdminUserProfile.count()).toBe(0);
+    } finally {
+      secondClient.onModuleDestroy();
+    }
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'post.profile.bootstrap.wait',
@@ -203,7 +238,13 @@ describe('D2c Post bootstrap with isolated Gateway/Post PostgreSQL and real User
     );
     expect(
       await post.postAdminUserProjectionSync.findUnique({ where: { id: SYNC_ID } }),
-    ).toMatchObject({ phase: 'NOT_READY', leaseGeneration: 0n });
+    ).toMatchObject({
+      phase: 'NOT_READY',
+      leaseGeneration: 0n,
+      sourceWritersConfirmedAt: null,
+      sourceDeploymentRevision: null,
+    });
+    await gateway.user.deleteMany();
     await markRollout();
     jest.spyOn(consumer, 'isConnected').mockReturnValue(false);
     const runner = bootstrap();
