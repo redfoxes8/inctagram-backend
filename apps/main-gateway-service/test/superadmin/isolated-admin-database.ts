@@ -13,11 +13,17 @@ export class IsolatedAdminDatabase {
   private readonly clients: PrismaClient[] = [];
   private running = false;
 
+  get url(): string {
+    if (!this.running) throw new Error('Isolated PostgreSQL is not running');
+    return this.connectionString;
+  }
+
   async start(
     input: {
       beforeMigration?: (input: { name: string; database: IsolatedAdminDatabase }) => void;
       deployLastWithPrisma?: boolean;
       deployFromMigration?: string;
+      trackStatements?: boolean;
     } = {},
   ): Promise<void> {
     execFileSync(
@@ -33,6 +39,7 @@ export class IsolatedAdminDatabase {
         '--publish',
         '127.0.0.1::5432',
         'postgres:16-alpine',
+        ...(input.trackStatements ? ['-c', 'shared_preload_libraries=pg_stat_statements'] : []),
       ],
       { stdio: 'pipe' },
     );

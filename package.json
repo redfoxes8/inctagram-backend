@@ -50,7 +50,14 @@
     "prisma:files:generate": "prisma generate --config apps/micro-files-service/src/core/prisma/prisma.config.ts",
     "prisma:payment:migrate": "prisma migrate dev --config apps/micro-payment-service/src/core/prisma/prisma.config.ts",
     "prisma:payment:generate": "prisma generate --config apps/micro-payment-service/src/core/prisma/prisma.config.ts",
-    "prisma:notification:generate": "cross-env PRISMA_DB_URL=postgresql://127.0.0.1:1/notification_generate_only prisma generate --config apps/micro-notification-service/src/core/prisma/prisma.config.ts"
+    "prisma:notification:generate": "cross-env PRISMA_DB_URL=postgresql://127.0.0.1:1/notification_generate_only prisma generate --config apps/micro-notification-service/src/core/prisma/prisma.config.ts",
+    "start:micro-messenger-service": "node dist/apps/micro-messenger-service/main",
+    "prisma:messenger:migrate": "cross-env NODE_ENV=development prisma migrate dev --config apps/micro-messenger-service/src/core/prisma/prisma.config.ts",
+    "prisma:messenger:generate": "cross-env PRISMA_DB_URL=postgresql://127.0.0.1:1/messenger_generate_only prisma generate --config apps/micro-messenger-service/src/core/prisma/prisma.config.ts",
+    "build:micro-messenger-service": "nest build micro-messenger-service",
+    "start:all:messenger": "concurrently \"pnpm run start:all\" \"pnpm run start:messenger\"",
+    "start:messenger": "cross-env NODE_ENV=development ENV_FILE_PATH=apps/micro-messenger-service/.env.development nest start micro-messenger-service --watch",
+    "prebuild:micro-messenger-service": "pnpm run prisma:messenger:generate"
   },
   "dependencies": {
     "@apollo/server": "5.5.1",

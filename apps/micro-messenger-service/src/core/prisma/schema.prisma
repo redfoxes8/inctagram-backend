@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client-js"
+  output = "./client"
+}
+datasource db {
+  provider = "postgresql"
+}
+model Conversation {
+  id String @id @default(uuid()) @db.Uuid
+  participantAId String
+  participantBId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lastActivityAt DateTime @default(now()) @db.Timestamptz(3)
+  lastSeq BigInt @default(0)
+  messages Message[]
+  @@unique([participantAId,participantBId])
+  @@index([participantAId,lastActivityAt(sort: Desc),id(sort: Desc)])
+  @@index([participantBId,lastActivityAt(sort: Desc),id(sort: Desc)])
+}
+model Message {
+  id String @id @default(uuid()) @db.Uuid
+  conversationId String @db.Uuid
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  senderId String
+  clientMessageId String @db.Uuid
+  seq BigInt
+  text String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  outbox MessageOutbox?
+  @@unique([conversationId,seq])
+  @@unique([conversationId,senderId,clientMessageId])
+}
+model MessageOutbox {
+  id String @id @db.Uuid
+  messageId String @unique @db.Uuid
+  message Message @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  payload Json
+  availableAt DateTime @default(now()) @db.Timestamptz(3)
+  attempts Int @default(0)
+  leaseOwner String? @db.Uuid
+  leaseUntil DateTime? @db.Timestamptz(3)
+  failedAt DateTime? @db.Timestamptz(3)
+  lastErrorCode String?
+}

@@ -131,6 +131,10 @@ spec:
                  secretKeyRef:
                    name: main-gateway-service-14-04-2026-production-config-secret
                    key: FILE_SERVICE_GRPC_URL
+             - name: MESSENGER_ENABLED
+               value: "false"
+             - name: MESSENGER_SERVICE_GRPC_URL
+               value: "micro-messenger-service:50055"
              - name: GATEWAY_GRPC_HOST
                valueFrom:
                  secretKeyRef:

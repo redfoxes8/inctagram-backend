@@ -63,6 +63,7 @@ export class PaymentProfileConfirmPublisher {
     content: Buffer;
     messageId: string;
     headers?: Record<string, unknown>;
+    mandatory?: boolean;
   }): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
@@ -141,6 +142,7 @@ export class PaymentProfileConfirmPublisher {
     content: Buffer;
     messageId: string;
     headers?: Record<string, unknown>;
+    mandatory?: boolean;
   }): Promise<void> {
     const channel = await this.getChannel();
     await new Promise<void>((resolve, reject) => {
@@ -170,7 +172,7 @@ export class PaymentProfileConfirmPublisher {
           input.content,
           {
             persistent: true,
-            mandatory: true,
+            mandatory: input.mandatory ?? true,
             messageId: input.messageId,
             contentType: 'application/json',
             headers: input.headers,

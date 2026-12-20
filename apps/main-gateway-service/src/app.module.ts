@@ -37,6 +37,12 @@ import { parseSuperadminOrigins } from './modules/superadmin/api/superadmin-http
 import { UserAccessModule } from './modules/sessions/user-access.module';
 import { UserAccessRevokedConsumer } from './modules/notifications/infrastructure/user-access-revoked.consumer';
 import { UserAccessRevokeRelay } from './modules/users/infrastructure/outbox/user-access-revoke-relay';
+import { AuthTokenModule } from './modules/auth/auth-token.module';
+import { MessengerGateway } from './modules/messenger/api/messenger.gateway';
+import { MessengerGrpcClient } from './modules/messenger/infrastructure/messenger-grpc.client';
+import { MessengerLiveConsumer } from './modules/messenger/infrastructure/messenger-live.consumer';
+import { MessengerPeerQuery } from './modules/messenger/infrastructure/messenger-peer.query';
+import { MessengerHealthController } from './modules/messenger/api/messenger-health.controller';
 
 @Module({
   imports: [
@@ -95,8 +101,15 @@ export class AppModule {
 
     return {
       module: AppModule,
-      imports: [GatewayRabbitMqModule.forRoot(config)],
-      controllers: [GatewayController, NotificationsController],
+      imports: [
+        GatewayRabbitMqModule.forRoot(config),
+        ...(config.messenger ? [AuthTokenModule] : []),
+      ],
+      controllers: [
+        GatewayController,
+        NotificationsController,
+        ...(config.messenger ? [MessengerHealthController] : []),
+      ],
       providers: [
         FilesHttpClient,
         PaymentRabbitConsumer,
@@ -105,6 +118,9 @@ export class AppModule {
         UserAccessRevokedConsumer,
         UserAccessRevokeRelay,
         PaymentUserProfileRelay,
+        ...(config.messenger
+          ? [MessengerGateway, MessengerGrpcClient, MessengerLiveConsumer, MessengerPeerQuery]
+          : []),
       ],
     };
   }

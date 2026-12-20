@@ -5,7 +5,8 @@ FROM (
     ('post_db'),
     ('files_db'),
     ('notification_db'),
-    ('payment_db')
+    ('payment_db'),
+    ('messenger_db')
 ) AS required_databases(database_name)
 WHERE NOT EXISTS (
   SELECT 1

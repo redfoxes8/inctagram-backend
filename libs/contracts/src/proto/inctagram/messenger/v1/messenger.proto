@@ -1,0 +1,65 @@
+syntax = "proto3";
+package inctagram.messenger.v1;
+
+message MessengerMessage {
+  string id = 1;
+  string conversation_id = 2;
+  string sender_id = 3;
+  string client_message_id = 4;
+  string seq = 5;
+  string text = 6;
+  string created_at = 7;
+}
+message MessengerConversation {
+  string id = 1;
+  string peer_user_id = 2;
+  string last_seq = 3;
+  string last_activity_at = 4;
+  optional MessengerMessage last_message = 5;
+}
+message OpenConversationRequest {
+  string actor_id = 1;
+  string peer_user_id = 2;
+}
+message SendMessageRequest {
+  string actor_id = 1;
+  string conversation_id = 2;
+  string peer_user_id = 3;
+  string client_message_id = 4;
+  string text = 5;
+}
+message ListMessagesRequest {
+  string actor_id = 1;
+  string conversation_id = 2;
+  uint32 page_size = 3;
+  optional string before_seq = 4;
+  optional string after_seq = 5;
+  optional string through_seq = 6;
+}
+message ListMessagesResponse {
+  repeated MessengerMessage items = 1;
+  string latest_seq = 2;
+  string through_seq = 3;
+  optional string next_before_seq = 4;
+  optional string next_after_seq = 5;
+}
+message ListConversationsRequest {
+  string actor_id = 1;
+  uint32 page_size = 2;
+  optional string cursor = 3;
+}
+message ListConversationsResponse {
+  repeated MessengerConversation items = 1;
+  optional string next_cursor = 2;
+}
+message MessengerHealthRequest {}
+message MessengerHealthResponse {
+  string status = 1;
+}
+service MessengerService {
+  rpc OpenConversation(OpenConversationRequest) returns (MessengerConversation);
+  rpc SendMessage(SendMessageRequest) returns (MessengerMessage);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+  rpc Health(MessengerHealthRequest) returns (MessengerHealthResponse);
+}
