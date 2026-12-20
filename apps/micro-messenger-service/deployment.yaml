@@ -37,12 +37,12 @@ spec:
              - name: PRISMA_DB_URL
                valueFrom:
                  secretKeyRef:
-                   name: micro-messenger-service-20-12-2006-production-config-secret
+                   name: micro-messenger-service-21-12-2006-production-config-secret
                    key: PRISMA_DB_URL
              - name: RABBITMQ_URL
                valueFrom:
                  secretKeyRef:
-                   name: micro-messenger-service-20-12-2006-production-config-secret
+                   name: micro-messenger-service-21-12-2006-production-config-secret
                    key: RABBITMQ_URL
              - name: NODE_ENV
                value: production
