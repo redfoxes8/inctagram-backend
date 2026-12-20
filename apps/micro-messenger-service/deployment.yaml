@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: DEPLOYMENT_NAME
+  namespace: NAMESPACE
+  labels:
+    app: PROJECT
+spec:
+  selector:
+    matchLabels:
+      project: PROJECT
+  template:
+    metadata:
+      namespace: NAMESPACE
+      labels:
+        project: PROJECT
+    spec:
+      containers:
+         - name: PROJECT
+           image: REGISTRY_HOSTNAME/PROJECT:TAG_VERSION
+           securityContext:
+             allowPrivilegeEscalation: false
+             runAsNonRoot: true      # опционально, но хорошая практика
+             runAsUser: 1000         # опционально
+           ports:
+             - name: http
+               containerPort: PORT_CONTAINER
+             - name: grpc
+               containerPort: GRPC_CONTAINER_PORT
+           env:
+             - name: PORT
+               value: "PORT_CONTAINER"
+             - name: GRPC_HOST
+               value: "0.0.0.0"
+             - name: GRPC_PORT
+               value: "GRPC_CONTAINER_PORT"
+             - name: PRISMA_DB_URL
+               valueFrom:
+                 secretKeyRef:
+                   name: micro-messenger-service-21-12-2006-production-config-secret
+                   key: PRISMA_DB_URL
+             - name: RABBITMQ_URL
+               valueFrom:
+                 secretKeyRef:
+                   name: micro-messenger-service-21-12-2006-production-config-secret
+                   key: RABBITMQ_URL
+             - name: NODE_ENV
+               value: production
+           readinessProbe:
+             httpGet:
+               path: /api/v1/health
+               port: http

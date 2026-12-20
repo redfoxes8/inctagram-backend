@@ -88,6 +88,15 @@
       "compilerOptions": {
         "tsConfigPath": "apps/micro-payment-service/tsconfig.app.json"
       }
+    },
+    "micro-messenger-service": {
+      "root": "apps/micro-messenger-service",
+      "sourceRoot": "apps/micro-messenger-service/src",
+      "entryFile": "main",
+      "type": "application",
+      "compilerOptions": {
+        "tsConfigPath": "apps/micro-messenger-service/tsconfig.app.json"
+      }
     }
   }
 }

@@ -120,6 +120,24 @@ export * from './events/payment-succeeded.event';
 export * from './events/payment-failed.event';
 export * from './events/payment-integration-events-v1.event';
 export * from './events/notification-events-v1.event';
+export * from './events/messenger-message-created.event';
+export {
+  type MessengerMessage,
+  type MessengerConversation,
+  type OpenConversationRequest,
+  type SendMessageRequest,
+  type ListMessagesRequest,
+  type ListMessagesResponse,
+  type ListConversationsRequest,
+  type ListConversationsResponse,
+  type MessengerHealthRequest,
+  type MessengerHealthResponse,
+  type MessengerServiceClient,
+  type MessengerServiceController,
+  MessengerServiceControllerMethods,
+  MESSENGER_SERVICE_NAME,
+  INCTAGRAM_MESSENGER_V1_PACKAGE_NAME,
+} from './generated/inctagram/messenger/v1/messenger';
 export {
   MAX_PAYMENT_PROFILE_VERSION,
   PaymentUserProfileContractError,

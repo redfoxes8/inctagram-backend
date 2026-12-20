@@ -15,6 +15,9 @@ import { configValidationUtility } from '../../../../libs/common/src/utils/confi
 
 @Injectable()
 export class GatewayConfig {
+  readonly messenger?: {
+    url: string;
+  };
   // General Configuration
   @IsNumber({}, { message: 'Env variable PORT must be a number' })
   @IsNotEmpty({ message: 'Set Env variable PORT, example: 3000' })
@@ -140,6 +143,17 @@ export class GatewayConfig {
   recaptchaSecret: string;
 
   constructor(private readonly configService: ConfigService<Record<string, string>, true>) {
+    const messengerEnabled = this.configService.get('MESSENGER_ENABLED')?.trim() ?? 'false';
+    if (messengerEnabled !== 'true' && messengerEnabled !== 'false')
+      throw new Error('Invalid MESSENGER_ENABLED');
+    if (messengerEnabled === 'true') {
+      const url = this.configService.get<string>('MESSENGER_SERVICE_GRPC_URL')?.trim();
+      if (!url) throw new Error('Missing MESSENGER_SERVICE_GRPC_URL');
+      const match = /^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):(\d+)$/.exec(url);
+      const port = Number(match?.[1]);
+      if (!match || port < 1 || port > 65535) throw new Error('Invalid MESSENGER_SERVICE_GRPC_URL');
+      this.messenger = { url };
+    }
     // General Configuration
     this.port = Number(this.configService.get('PORT'));
 

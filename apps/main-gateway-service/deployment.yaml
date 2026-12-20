@@ -171,6 +171,14 @@ spec:
                  secretKeyRef:
                    name: main-gateway-service-14-04-2026-production-config-secret
                    key: NOTIFICATION_WS_ALLOWED_ORIGINS
+             - name: MESSENGER_ENABLED
+               valueFrom:
+                 secretKeyRef:
+                   name: main-gateway-service-14-04-2026-production-config-secret
+                   key: MESSENGER_ENABLED
+                   optional: true
+             - name: MESSENGER_SERVICE_GRPC_URL
+               value: "micro-messenger-service:50055"
              - name: PORT
                valueFrom:
                  secretKeyRef:
